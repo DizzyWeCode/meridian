@@ -1,0 +1,168 @@
+# MERIDIAN — lite profile (targets a 6.7 GB / 12-core machine)
+#
+#   docker compose -f infra/docker-compose.lite.yml --env-file .env up -d
+#
+# Everything is memory-capped. Tor is the default adapter egress and only
+# starts with:
+#   docker compose -f infra/docker-compose.lite.yml --profile tor up -d tor
+#
+# The API and web app run natively (see Makefile) rather than in containers so the
+# developer loop stays fast and containers stay below ~1.2 GB idle.
+
+name: meridian
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-meridian}
+      POSTGRES_USER: ${POSTGRES_USER:-meridian}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-db-password}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=50
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_size=512MB
+      - -c
+      - log_min_duration_statement=500
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ../sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-meridian} -d ${POSTGRES_DB:-meridian}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    shm_size: 128mb
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --maxmemory
+      - 64mb
+      - --maxmemory-policy
+      - noeviction
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: 80M
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-change-me-meili-master-key}
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+    command:
+      - meilisearch
+      - --max-indexing-memory=200MiB
+      - --http-addr=0.0.0.0:7700
+    ports:
+      - "127.0.0.1:${MEILI_PORT:-7701}:7700"
+    volumes:
+      - meilidata:/meili_data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7700/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  # --- Tier B Tor egress (default egress path for every adapter) ------------
+  # Hardened, client-only Tor built from infra/tor.Dockerfile. It never relays
+  # or exits traffic. All adapter egress defaults to tor; see docs/05-anonymity.md.
+  # Start with: --profile tor
+  tor:
+    build:
+      context: ..
+      dockerfile: infra/tor.Dockerfile
+    image: meridian/tor:hardened
+    profiles: ["tor"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      # Loopback only: no other host or LAN peer can use this SOCKS proxy.
+      # 9052 on the host avoids colliding with a system Tor on 9050.
+      - "127.0.0.1:9052:9050"
+    volumes:
+      - tordata:/var/lib/tor
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 9050 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          pids: 128
+
+  # --- Optional: archival capture (start on demand) -------------------------
+  # Heavy. Do not leave running. `make archivebox-up` / `make archivebox-down`.
+  archivebox:
+    image: archivebox/archivebox:latest
+    profiles: ["archive"]
+    restart: "no"
+    ports:
+      - "127.0.0.1:8100:8000"
+    volumes:
+      - ../data/archive:/data
+    environment:
+      - ALLOWED_HOSTS=*
+      - PUBLIC_INDEX=False
+      - PUBLIC_SNAPSHOTS=False
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  pgdata:
+  meilidata:
+  tordata:

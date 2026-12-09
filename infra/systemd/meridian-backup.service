@@ -1,0 +1,21 @@
+[Unit]
+Description=MERIDIAN encrypted restic backup
+Documentation=file://@MERIDIAN_ROOT@/docs/04-delivery-plan.md
+After=network-online.target meridian-stack.service
+Wants=meridian-stack.service
+ConditionPathExists=@MERIDIAN_ROOT@/scripts/backup.sh
+
+[Service]
+Type=oneshot
+WorkingDirectory=@MERIDIAN_ROOT@
+EnvironmentFile=-@ENV_FILE@
+ExecStart=@MERIDIAN_ROOT@/scripts/backup.sh
+Nice=15
+IOSchedulingClass=idle
+PrivateTmp=yes
+NoNewPrivileges=yes
+# Docker CLI needs the socket; restic needs the repo path. Everything else is read-only.
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/run/docker.sock @MERIDIAN_ROOT@/data %h/meridian-backups %h/.config/meridian
+TimeoutStartSec=3600

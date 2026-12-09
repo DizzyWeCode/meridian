@@ -1,0 +1,158 @@
+# MERIDIAN play — dls_watch
+#
+# Global monitoring play. Not case-bound: it collects every Tier-A claim it can,
+# normalizes them, resolves entities, indexes them, and finally evaluates watch
+# rules so that only claims matching an open case raise an alert.
+#
+# A play is data, not code. The orchestrator (packages/fabric/orchestrator.py)
+# interprets it. Step ids are stable and appear in run_step rows, so renaming a
+# step is a breaking change to historical runs.
+#
+# Execution model:
+#   * steps run in dependency order (needs:), independent steps may run in parallel
+#   * a step that cannot run (missing tool, disabled adapter, tier mismatch)
+#     yields status=skipped, not a failed run
+#   * a step whose policy decision requires input yields awaiting_approval and
+#     suspends the run until an approval row is resolved
+#   * every adapter step is idempotent: observations dedupe on
+#     (adapter, source_hash), so re-running is always safe
+
+name: dls_watch
+version: 3
+description: >
+  Collect public ransomware leak-site claims, normalize them to the canonical
+  DLS schema, resolve group and victim entities, index for search, and raise
+  alerts for claims that match an active watch rule.
+
+schedule: "0 */6 * * *"      # every six hours
+scope: global                 # no case_id at the run level
+timeout_minutes: 20
+concurrency: 3                # adapter steps in flight at once
+
+# Play-level guardrails. The orchestrator refuses to start the run if any fail,
+# and the policy gate is still consulted per step.
+guards:
+  max_bytes_per_step: 8388608       # 8 MiB; matches ransomware_live.max_bytes
+  max_observations: 5000            # refuse runaway ingestion
+  allowed_taints: ["A"]             # Tier B is a separate, approval-gated play
+  require_tools: []                 # no external binaries for Tier-A HTTP adapters
+
+params:
+  since: 6h                         # adapters interpret; HTTP adapters use "recent"
+  watch_only: false                 # when true, only evaluate rules (skip ingest)
+  dry_run: false                    # collect and report, write nothing
+
+steps:
+  # ---------------------------------------------------------------------------
+  # 1. Collection — Tier A aggregated feeds, each independent
+  # ---------------------------------------------------------------------------
+  - id: fetch_recent
+    adapter: ransomware_live
+    params:
+      limit: 200
+      since: "${since}"
+    on_empty: continue              # a quiet feed is not a failure
+    retries: 3
+    backoff: exponential
+
+  - id: fetch_ransomlook
+    adapter: ransomlook
+    params:
+      endpoint: recent
+      since: "${since}"
+    when: adapter_enabled("ransomlook")
+    on_empty: continue
+    retries: 3
+    backoff: exponential
+
+  - id: fetch_ransomwatch
+    adapter: ransomwatch
+    params:
+      files: [posts.json]
+    when: adapter_enabled("ransomwatch")
+    on_empty: continue
+    retries: 2
+    backoff: exponential
+
+  # ---------------------------------------------------------------------------
+  # 2. Normalize — fabric operation, one canonical observation per claim
+  # ---------------------------------------------------------------------------
+  - id: normalize
+    op: normalize
+    needs: [fetch_recent, fetch_ransomlook, fetch_ransomwatch]
+    params:
+      target_schema: observation/1
+      reuse_observation_on_source_hash: true
+    # Any step upstream that was skipped simply contributes nothing.
+    on_skipped_dependency: continue
+
+  # ---------------------------------------------------------------------------
+  # 3. Persist observations and DLS claim rows
+  # ---------------------------------------------------------------------------
+  - id: upsert_groups
+    op: upsert_dls_groups
+    needs: [normalize]
+    params:
+      derive_from: payload.group_slug
+      fill_aliases: true
+
+  - id: upsert_claims
+    op: upsert_dls_claims
+    needs: [upsert_groups]
+    params:
+      dedupe_on: [workspace_id, dedupe_key]
+      update_fields: [status, claim_text, post_url, published_at, raw]
+      never_update: [taint, discovered_at, source_hash]
+      # Names only. The op refuses file bytes and has no column for them.
+      file_tree: names_only
+
+  # ---------------------------------------------------------------------------
+  # 4. Entity resolution and indexing
+  # ---------------------------------------------------------------------------
+  - id: resolve
+    op: resolve_entities
+    needs: [upsert_claims]
+    params:
+      link_group: true              # claim -> dls_group
+      link_victim_domain: true      # claim -> organization entity when a domain exists
+      min_confidence: 0.7
+      auto_merge: false             # person merges always require approval
+
+  - id: index
+    op: index_search
+    needs: [resolve]
+    params:
+      backend: meilisearch
+      index: claims
+      fields: [victim_name, victim_domain, victim_sector, victim_country,
+               group_name, claim_text, post_url]
+      id_field: id
+
+  # ---------------------------------------------------------------------------
+  # 5. Watch rules -> alerts
+  # ---------------------------------------------------------------------------
+  - id: evaluate_watch_rules
+    op: evaluate_watch_rules
+    needs: [upsert_claims]
+    params:
+      only_new: true                # evaluate claims discovered in this run
+      match: all                    # rules are AND across predicates
+      channels: [in_app]            # notify op fans out to configured channels
+
+  - id: notify
+    op: notify
+    needs: [evaluate_watch_rules]
+    when: step_result("evaluate_watch_rules", "alert_count") > 0
+    params:
+      source: alert
+      channels: [in_app, ntfy]
+      digest_window: 15m            # batch alerts to avoid notification storms
+      # Tier-A only, so no redaction obligations beyond normal case scoping.
+      redact: none
+
+# Declared outputs, used by the Runs UI and by tests.
+outputs:
+  observations: step_result("normalize", "observation_count")
+  claims_new: step_result("upsert_claims", "inserted")
+  claims_updated: step_result("upsert_claims", "updated")
+  alerts: step_result("evaluate_watch_rules", "alert_count")

@@ -1,0 +1,26 @@
+[Unit]
+Description=MERIDIAN API (FastAPI/uvicorn)
+Documentation=file://@MERIDIAN_ROOT@/docs/04-delivery-plan.md
+# Inactive until Phase 1 lands apps/api/main.py. Enable then: systemctl --user enable --now meridian-api
+ConditionPathExists=@MERIDIAN_ROOT@/apps/api/main.py
+After=network-online.target meridian-stack.service meridian-tor.service
+Wants=meridian-stack.service meridian-tor.service
+PartOf=meridian.target
+
+[Service]
+Type=simple
+WorkingDirectory=@MERIDIAN_ROOT@
+EnvironmentFile=-@ENV_FILE@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@MERIDIAN_ROOT@/.venv/bin/uvicorn apps.api.main:app --host 127.0.0.1 --port 8080 --no-access-log
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ReadWritePaths=@MERIDIAN_ROOT@/data
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=meridian.target

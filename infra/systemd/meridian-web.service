@@ -1,0 +1,28 @@
+[Unit]
+Description=MERIDIAN web console (Next.js)
+Documentation=file://@MERIDIAN_ROOT@/docs/03-ui-spec.md
+# Inactive until Phase 3 lands apps/web/package.json. Enable then:
+#   systemctl --user enable --now meridian-web
+ConditionPathExists=@MERIDIAN_ROOT@/apps/web/package.json
+After=network-online.target meridian-api.service
+Wants=meridian-api.service
+PartOf=meridian.target
+
+[Service]
+Type=simple
+WorkingDirectory=@MERIDIAN_ROOT@/apps/web
+EnvironmentFile=-@ENV_FILE@
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/usr/bin/npm run start -- --hostname 127.0.0.1 --port 3000
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+MemoryMax=512M
+TasksMax=128
+
+[Install]
+WantedBy=meridian.target

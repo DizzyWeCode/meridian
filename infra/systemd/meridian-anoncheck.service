@@ -1,0 +1,19 @@
+[Unit]
+Description=MERIDIAN anonymity audit
+Documentation=file://@MERIDIAN_ROOT@/docs/05-anonymity.md
+After=meridian-tor.service
+Wants=meridian-tor.service
+ConditionPathExists=@MERIDIAN_ROOT@/scripts/anon_check.py
+
+[Service]
+Type=oneshot
+WorkingDirectory=@MERIDIAN_ROOT@
+EnvironmentFile=-@ENV_FILE@
+ExecStart=/usr/bin/make -C @MERIDIAN_ROOT@ anon-check
+Nice=10
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/run/docker.sock @MERIDIAN_ROOT@/data
+TimeoutStartSec=300

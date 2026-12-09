@@ -1,0 +1,57 @@
+#!/usr/sbin/nft -f
+# MERIDIAN host egress allowlist (root, applied on the host).
+#
+# Goal: the host itself may talk only to loopback and the local Docker networks.
+# Everything reaching the internet must leave through the hardened Tor container
+# (whose traffic traverses the FORWARD hook, not OUTPUT). The host's own browser,
+# package manager, and any stray process are denied clearnet egress.
+#
+# Apply after the images are pulled: pulling an image needs host egress.
+#   sudo make nft-apply
+# Verify:
+#   sudo make nft-verify
+# Roll back (restores normal host networking):
+#   sudo make nft-rollback
+#
+# LIMITATIONS (read docs/05-anonymity.md §2.9):
+#   - This filters the host OUTPUT path. Container traffic is FORWARD traffic and
+#     is deliberately left to Docker + the adapter SDK. Use MERIDIAN_TOR_STRICT
+#     and the single-egress-container design to constrain containers.
+#   - IPv6 container subnets are allowed only via the ULA prefix; adjust if your
+#     Docker daemon uses a different range.
+#   - Local LAN access is denied by design. Re-add a specific `ip daddr` rule if
+#     you need a NAS or printer while the allowlist is active.
+
+destroy table inet meridian_egress
+
+table inet meridian_egress {
+  chain output {
+    type filter hook output priority 0; policy drop;
+
+    # Loopback: API/web, SOCKS proxy, Docker DNS resolver.
+    oifname "lo" accept
+    ip daddr 127.0.0.0/8 accept
+    ip6 daddr ::1 accept
+
+    # Replies to connections the host itself accepted (e.g. inbound SSH).
+    ct state established,related accept
+
+    # Docker bridge networks: host -> containers (compose exec, health checks).
+    ip daddr 172.16.0.0/12 accept
+    ip6 daddr fd00::/8 accept
+
+    # Keep the clock sane; NTP is low-risk metadata. Remove to be strict.
+    udp dport 123 counter accept
+
+    # DHCP renewal only (sport 68 -> dport 67). Remove for a static host.
+    udp sport 68 udp dport 67 counter accept
+
+    # Visible drop counter: `nft list chain inet meridian_egress output`.
+    counter log prefix "meridian-egress-drop " level warn
+  }
+
+  # Leave forwarding to Docker's own rules. Container egress is Tor's job.
+  chain forward {
+    type filter hook forward priority 0; policy accept;
+  }
+}

@@ -1,0 +1,18 @@
+[Unit]
+Description=MERIDIAN substrate (Postgres, Redis, Meilisearch)
+Documentation=file://@MERIDIAN_ROOT@/docs/04-delivery-plan.md
+After=network-online.target
+Wants=network-online.target
+PartOf=meridian.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=@MERIDIAN_ROOT@
+EnvironmentFile=-@ENV_FILE@
+ExecStart=/usr/bin/docker compose -f @MERIDIAN_ROOT@/infra/docker-compose.lite.yml --env-file @ENV_FILE@ up -d --wait postgres redis meilisearch
+ExecStop=/usr/bin/docker compose -f @MERIDIAN_ROOT@/infra/docker-compose.lite.yml --env-file @ENV_FILE@ stop postgres redis meilisearch
+TimeoutStartSec=300
+TimeoutStopSec=120
+Nice=5
+# Container memory is capped per-service in the compose file.

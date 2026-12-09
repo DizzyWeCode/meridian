@@ -1,0 +1,106 @@
+# ---------------------------------------------------------------------------
+# Secrets — never commit
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.agekey
+age-key.txt
+restic-password*
+
+# ---------------------------------------------------------------------------
+# Runtime data and evidence — never commit
+# ---------------------------------------------------------------------------
+data/*
+!data/.gitkeep
+tools/
+*.dump
+*.dump.age
+*.sqlite
+*.sqlite3
+*.tgz
+*.zip
+*.7z
+*.rar
+*.parquet
+*.duckdb
+
+# Local databases / search indexes
+*.db
+*.db-journal
+*.db-wal
+postgres-data/
+meili_data/
+redis-data/
+tor-data/
+
+# ---------------------------------------------------------------------------
+# Backups and escrow (encrypted, but keep out of history anyway)
+# ---------------------------------------------------------------------------
+backups/
+escrow/
+*.snapshot
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# ---------------------------------------------------------------------------
+# Node / Next.js
+# ---------------------------------------------------------------------------
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------------------------------------------------------------------------
+# Editors / OS
+# ---------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------------------------------------------------------------------------
+# Logs and temporary files
+# ---------------------------------------------------------------------------
+*.log
+logs/
+tmp/
+.tmp/
+*.tmp
+*.pid
+*.sock
+
+# ---------------------------------------------------------------------------
+# Local operator scratch space (case notes, exports under review)
+# ---------------------------------------------------------------------------
+scratch/
+private/
+*.local

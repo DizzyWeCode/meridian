@@ -1,0 +1,9 @@
+[Unit]
+Description=MERIDIAN investigative platform (lite profile)
+Documentation=file://@MERIDIAN_ROOT@/docs/04-delivery-plan.md
+Wants=meridian-stack.service meridian-tor.service
+Wants=meridian-api.service meridian-web.service
+After=network-online.target
+
+[Install]
+WantedBy=default.target

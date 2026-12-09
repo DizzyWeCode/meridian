@@ -1,0 +1,21 @@
+[Unit]
+Description=MERIDIAN hardened Tor SOCKS egress (client-only)
+Documentation=file://@MERIDIAN_ROOT@/docs/05-anonymity.md
+After=network-online.target meridian-stack.service
+Wants=network-online.target
+Requires=meridian-stack.service
+PartOf=meridian.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=@MERIDIAN_ROOT@
+EnvironmentFile=-@ENV_FILE@
+ExecStart=/usr/bin/docker compose -f @MERIDIAN_ROOT@/infra/docker-compose.lite.yml --env-file @ENV_FILE@ --profile tor up -d --build tor
+ExecStop=/usr/bin/docker compose -f @MERIDIAN_ROOT@/infra/docker-compose.lite.yml --env-file @ENV_FILE@ --profile tor stop tor
+TimeoutStartSec=300
+TimeoutStopSec=120
+Nice=5
+
+[Install]
+WantedBy=meridian.target

@@ -1,0 +1,158 @@
+# MERIDIAN adapter registry
+#
+# This file is declarative. `packages/fabric/registry.py` loads it, validates each
+# manifest against the adapter SDK, and reconciles it with the `tool` table and the
+# binaries actually installed. It is not a plugin loader: an adapter is importable
+# Python with a Manifest, and this file says which ones are in scope.
+#
+# status:
+#   ready    — implemented, contract-tested, usable now
+#   planned  — contract agreed, adapter not yet written
+#   blocked  — cannot be adopted until a legal/licensing condition is met
+
+version: 1
+
+adapters:
+  - name: ransomware_live
+    module: ransomware_live
+    status: ready
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: http_api
+    license: "data: ransomware.live · code: internal"
+    source: "https://api.ransomware.live/v1/recentvictims"
+    disposition: wrap
+    notes: "Reference adapter. Aggregated claims, metadata only."
+
+  - name: ransomwatch
+    module: ransomwatch
+    status: planned
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: http_api
+    license: MIT
+    source: "https://raw.githubusercontent.com/joshhighet/ransomwatch/main/posts.json"
+    disposition: wrap
+    notes: "Community scraper output; broad group coverage; good backfill."
+
+  - name: ransomlook
+    module: ransomlook
+    status: planned
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: http_api
+    license: "data: ransomlook.io"
+    source: "https://www.ransomlook.io/api/recent"
+    disposition: wrap
+    notes: "Group profiles and recent claims; complements ransomware.live."
+
+  - name: tor_dls_observer
+    module: tor_dls_observer
+    status: planned
+    phase: 5
+    tier: B
+    taint_max: B
+    kind: browser
+    license: internal
+    disposition: build
+    notes: >
+      Isolated Tor metadata enumeration of leak-site index pages. Approval-gated,
+      onion-only, payload extensions refused. Emits B observations. Never enabled
+      by default; requires EGRESS_MODE=tor and a pending approval row.
+
+  - name: exiftool
+    module: exiftool
+    status: planned
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: cli
+    license: "Perl Artistic / GPL (tool used as subprocess)"
+    requires: [exiftool]
+    disposition: adopt
+    notes: "Metadata extraction from acquired A/B evidence; invoked as subprocess."
+
+  - name: ripgrep
+    module: ripgrep
+    status: planned
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: cli
+    license: MIT
+    requires: [rg]
+    disposition: adopt
+    notes: "Raw search over the CAS and extracted text."
+
+  - name: subfinder
+    module: subfinder
+    status: planned
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: cli
+    license: MIT
+    requires: [subfinder]
+    disposition: adopt
+    notes: "Passive subdomain enumeration for domain investigations."
+
+  - name: httpx
+    module: httpx_probe
+    status: planned
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: cli
+    license: MIT
+    requires: [httpx]
+    disposition: adopt
+    notes: "HTTP fingerprinting of authorized, in-scope hosts only."
+
+  - name: sherlock
+    module: sherlock
+    status: planned
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: cli
+    license: MIT
+    requires: [sherlock]
+    disposition: adopt
+    notes: "Username enumeration across public platforms."
+
+  - name: holehe
+    module: holehe
+    status: planned
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: cli
+    license: GPL-3.0
+    requires: [holehe]
+    disposition: wrap
+    notes: "Email registration checks. Runs as a separate process (GPL boundary)."
+
+  - name: archivebox
+    module: archivebox
+    status: planned
+    phase: 2
+    tier: A
+    taint_max: A
+    kind: service
+    license: MIT
+    disposition: adopt
+    notes: "On-demand capture. Started only when needed; 512 MB cap."
+
+  - name: shodan
+    module: shodan
+    status: blocked
+    phase: 7
+    tier: A
+    taint_max: A
+    kind: http_api
+    license: "commercial API (key required)"
+    disposition: wrap
+    notes: "Optional. Disabled unless SHODAN_API_KEY is present and the case is authorized."

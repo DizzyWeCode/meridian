@@ -1,0 +1,43 @@
+# MERIDIAN — hardened Tor client configuration
+#
+# This file is mounted read-only into the Tor container. It is intentionally a
+# *client only* configuration: MERIDIAN never relays or exits traffic.
+#
+# Anonymity properties enforced here:
+#   * ClientOnly           — no relay/exit behaviour is possible.
+#   * IsolateSOCKSAuth     — every unique SOCKS username/password pair gets a
+#                            separate circuit. MERIDIAN generates random
+#                            credentials per adapter run, so concurrent runs do
+#                            not share a circuit.
+#   * SafeLogging          — connection metadata is scrubbed from logs.
+#   * AvoidDiskWrites      — reduces state written to disk on the host.
+#   * ConnectionPadding /
+#     CircuitPadding       — pad traffic against traffic-analysis.
+#   * EnforceDistinctSubnets — entry/middle/exit nodes must be in distinct /16s.
+#   * SocksPolicy          — only RFC1918 clients (the compose network) may use
+#                            the proxy; everything else is rejected.
+
+SocksPort 0.0.0.0:9050 IsolateSOCKSAuth IsolateDestAddr IsolateDestPort
+SocksPolicy accept 172.16.0.0/12
+SocksPolicy accept 127.0.0.0/8
+SocksPolicy reject *
+
+ClientOnly 1
+ControlPort 0
+
+DataDirectory /var/lib/tor
+Log notice stdout
+
+SafeLogging 1
+AvoidDiskWrites 1
+ConnectionPadding 1
+CircuitPadding 1
+NewCircuitPeriod 30
+MaxCircuitDirtiness 600
+EnforceDistinctSubnets 1
+
+# Keep the process small enough for the lite profile.
+MaxMemInQueues 96 MB
+
+# Do not leak IPv6 directly; the SOCKS proxy is v4-only.
+ClientUseIPv6 0

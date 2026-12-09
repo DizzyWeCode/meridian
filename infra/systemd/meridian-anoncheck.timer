@@ -1,0 +1,12 @@
+[Unit]
+Description=Daily MERIDIAN anonymity audit
+Documentation=file://@MERIDIAN_ROOT@/docs/05-anonymity.md
+
+[Timer]
+OnCalendar=*-*-* 06:00:00
+Persistent=true
+RandomizedDelaySec=15m
+Unit=meridian-anoncheck.service
+
+[Install]
+WantedBy=timers.target

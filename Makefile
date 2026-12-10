@@ -142,8 +142,8 @@ psql: ## Open an interactive psql shell
 	$(COMPOSE) exec postgres psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)
 
 .PHONY: migrate
-migrate: ## Apply sql/001..003 (idempotent)
-	@for f in sql/001_core.sql sql/002_dls.sql; do \
+migrate: ## Apply sql/001..004 (idempotent)
+	@for f in sql/001_core.sql sql/002_dls.sql sql/004_fabric.sql; do \
 		echo "applying $$f"; \
 		$(PSQL) < "$$f" >/dev/null; \
 	done
@@ -235,6 +235,10 @@ test: adapter-selftest ## Run the Python boundary tests and static anonymity aud
 	else \
 		echo "skipping OPA tests (binary not found)"; \
 	fi
+
+.PHONY: test-integration
+test-integration: ## Run fabric tests against a live database (make up && make migrate first)
+	$(PYTHON) -m unittest tests.test_fabric_integration -v
 
 # ---------------------------------------------------------------------------
 # Backup / restore (restic; encrypted at rest)

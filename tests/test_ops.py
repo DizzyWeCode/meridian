@@ -224,6 +224,14 @@ class EgressPersistenceTests(unittest.TestCase):
         self.assertIn("--uninstall", self.installer)
         self.assertIn('rm -f "$UNIT_DIR/$UNIT_NAME"', self.installer)
 
+    def test_incident_check_does_not_false_fail_without_root(self) -> None:
+        # `nft list` needs root; an unprivileged sweep must not call that "insecure".
+        text = read(SCRIPTS / "incident_check.sh")
+        self.assertIn("sudo -n nft list table inet meridian_egress", text)
+        self.assertIn("systemctl is-active meridian-egress.service", text)
+        self.assertIn('"$nft_loaded" == "no"', text)
+        self.assertIn("cannot read the ruleset without root", text)
+
 
 class NftablesTests(unittest.TestCase):
     def setUp(self) -> None:

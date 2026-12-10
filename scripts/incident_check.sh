@@ -105,12 +105,27 @@ else
 fi
 
 if command -v nft >/dev/null 2>&1; then
-  if nft list table inet meridian_egress >/dev/null 2>&1; then
+  # Reading the ruleset needs root. Never turn "not permitted" into "insecure":
+  # only assert absence when we can actually read the table, or when the boot
+  # unit itself reports failure.
+  nft_loaded="unknown"
+  if [[ "$(id -u)" -eq 0 ]]; then
+    nft list table inet meridian_egress >/dev/null 2>&1 && nft_loaded="yes" || nft_loaded="no"
+  elif command -v sudo >/dev/null 2>&1 && sudo -n nft list table inet meridian_egress >/dev/null 2>&1; then
+    nft_loaded="yes"
+  fi
+  unit_state="$(systemctl is-active meridian-egress.service 2>/dev/null || true)"
+
+  if [[ "$nft_loaded" == "yes" ]]; then
     ok "host egress allowlist is loaded"
+  elif [[ "$nft_loaded" == "no" ]]; then
+    bad "host egress allowlist table is NOT loaded — host may have clearnet egress"
+  elif [[ "$unit_state" == "failed" ]]; then
+    bad "meridian-egress.service failed — host may have clearnet egress; run 'systemctl status meridian-egress'"
+  elif [[ "$unit_state" == "active" ]]; then
+    ok "host egress allowlist unit is active (rules applied at boot; re-check as root with: sudo make nft-verify)"
   elif [[ -f /etc/systemd/system/meridian-egress.service ]]; then
-    bad "host egress allowlist unit is installed but the table is NOT loaded — host may have clearnet egress"
-  elif systemctl is-enabled meridian-egress.service >/dev/null 2>&1; then
-    bad "host egress allowlist unit is enabled but the table is NOT loaded — check 'systemctl status meridian-egress'"
+    warn "cannot read the ruleset without root — confirm with: sudo make nft-verify"
   else
     warn "host egress allowlist not loaded (persist it with: sudo make nft-install)"
   fi

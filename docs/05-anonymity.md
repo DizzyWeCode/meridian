@@ -189,7 +189,18 @@ traffic:
 sudo make nft-apply     # load the allowlist (severs host clearnet egress)
 sudo make nft-verify    # assert direct egress is blocked and Tor still works
 sudo make nft-rollback  # remove the allowlist and restore networking
+sudo make nft-install   # persist it across reboots (root systemd unit)
+sudo make nft-uninstall # remove the boot-time unit and restore networking
 ```
+
+**The ruleset must be installed, not just applied.** nftables state is not
+persistent across a reboot; a manually applied allowlist is silently gone after
+the next boot, and the host is back on the clearnet with no warning.
+`sudo make nft-install` renders `infra/systemd-root/meridian-egress.service` into
+`/etc/systemd/system/`, validates the ruleset, applies it, and enables it at boot
+with `Before=docker.service` so containers never start while the host is
+unprotected. `sudo systemctl status meridian-egress` shows the current state;
+`sudo systemctl stop meridian-egress` is the visible emergency rollback.
 
 It sets `output` policy to `drop` and permits only loopback, established/related,
 Docker bridge traffic, and the Tor container's own needs. Two important

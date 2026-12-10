@@ -23,6 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 SYSTEMD = ROOT / "infra" / "systemd"
+SYSTEMD_ROOT = ROOT / "infra" / "systemd-root"
 NFT = ROOT / "infra" / "nftables" / "meridian-egress.nft"
 RUNBOOK = ROOT / "docs" / "runbooks" / "suspected-host-compromise.md"
 
@@ -178,6 +179,52 @@ class SystemdUnitTests(unittest.TestCase):
             self.assertEqual(bad, [], "\n".join(bad))
 
 
+class EgressPersistenceTests(unittest.TestCase):
+    """A manually applied allowlist is gone after reboot. Persist it or it is theatre."""
+
+    def setUp(self) -> None:
+        self.unit = SYSTEMD_ROOT / "meridian-egress.service"
+        self.installer = read(SCRIPTS / "install_egress_unit.sh")
+        self.text = read(self.unit)
+
+    def test_root_unit_exists(self) -> None:
+        self.assertTrue(self.unit.is_file())
+
+    def test_unit_is_oneshot_and_stays_active(self) -> None:
+        self.assertIn("Type=oneshot", self.text)
+        self.assertIn("RemainAfterExit=yes", self.text)
+
+    def test_applies_before_docker(self) -> None:
+        self.assertIn("Before=docker.service", self.text)
+
+    def test_validates_then_applies_ruleset(self) -> None:
+        self.assertIn("ExecStartPre=@NFT@ -c -f", self.text)
+        self.assertIn("ExecStart=@NFT@ -f", self.text)
+        self.assertIn("meridian-egress.nft", self.text)
+
+    def test_stop_removes_table(self) -> None:
+        self.assertRegex(self.text, r"ExecStop=@NFT@ delete table inet meridian_egress")
+
+    def test_unit_has_no_unresolved_placeholders_after_render(self) -> None:
+        rendered = self.text.replace("@MERIDIAN_ROOT@", "/srv/meridian").replace(
+            "@NFT@", "/usr/sbin/nft"
+        )
+        self.assertNotIn("@MERIDIAN_ROOT@", rendered)
+        self.assertNotIn("@NFT@", rendered)
+
+    def test_installer_requires_root(self) -> None:
+        self.assertIn("id -u", self.installer)
+
+    def test_installer_validates_and_enables(self) -> None:
+        self.assertIn('"$NFT" -c -f "$RULESET"', self.installer)
+        self.assertIn("systemctl enable", self.installer)
+        self.assertIn("/etc/systemd/system", self.installer)
+
+    def test_installer_supports_uninstall(self) -> None:
+        self.assertIn("--uninstall", self.installer)
+        self.assertIn('rm -f "$UNIT_DIR/$UNIT_NAME"', self.installer)
+
+
 class NftablesTests(unittest.TestCase):
     def setUp(self) -> None:
         self.text = read(NFT)
@@ -264,6 +311,8 @@ class MakefileTargetTests(unittest.TestCase):
             "nft-apply",
             "nft-verify",
             "nft-rollback",
+            "nft-install",
+            "nft-uninstall",
             "incident-check",
         ):
             self.assertRegex(

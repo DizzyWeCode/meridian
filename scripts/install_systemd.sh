@@ -8,7 +8,8 @@
 #
 # Units land in ${XDG_CONFIG_HOME:-~/.config}/systemd/user. The stack runs as
 # the invoking user (which must be in the docker group); nothing here needs root.
-# Root-level network egress enforcement is separate: infra/nftables/.
+# Root-level network egress enforcement is separate: infra/nftables/ and
+# infra/systemd-root/ (install with: sudo make nft-install).
 
 set -Eeuo pipefail
 IFS=$'\n\t'

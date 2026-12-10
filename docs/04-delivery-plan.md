@@ -374,7 +374,10 @@ Host hardening shipped alongside the runbook:
   them to survive logout.
 - **nftables egress allowlist** (`infra/nftables/meridian-egress.nft`) applied with
   `sudo make nft-apply`, verified with `sudo make nft-verify`, reverted with
-  `sudo make nft-rollback`. It filters **host `output` only**; Docker/Tor container
+  `sudo make nft-rollback`. Persisted across reboots by the root unit in
+  `infra/systemd-root/` (`sudo make nft-install`, removed with
+  `sudo make nft-uninstall`); without that unit a reboot silently restores
+  host clearnet egress. It filters **host `output` only**; Docker/Tor container
   traffic is `forward` and is deliberately left to Docker plus the adapter SDK.
   Applying it severs host-originated clearnet, so pull images first.
 

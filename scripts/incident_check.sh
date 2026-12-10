@@ -107,8 +107,12 @@ fi
 if command -v nft >/dev/null 2>&1; then
   if nft list table inet meridian_egress >/dev/null 2>&1; then
     ok "host egress allowlist is loaded"
+  elif [[ -f /etc/systemd/system/meridian-egress.service ]]; then
+    bad "host egress allowlist unit is installed but the table is NOT loaded — host may have clearnet egress"
+  elif systemctl is-enabled meridian-egress.service >/dev/null 2>&1; then
+    bad "host egress allowlist unit is enabled but the table is NOT loaded — check 'systemctl status meridian-egress'"
   else
-    warn "host egress allowlist not loaded (fine if you never applied it)"
+    warn "host egress allowlist not loaded (persist it with: sudo make nft-install)"
   fi
 fi
 

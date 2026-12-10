@@ -1,0 +1,20 @@
+[Unit]
+Description=MERIDIAN host egress allowlist (nftables)
+Documentation=file://@MERIDIAN_ROOT@/docs/05-anonymity.md
+# Loaded before Docker so containers never start while the host is unprotected.
+After=network-pre.target
+Wants=network-pre.target
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Validate first, then apply. Both fail loudly in the journal if the ruleset is
+# missing or invalid; the anoncheck timer is the backstop that notices.
+ExecStartPre=@NFT@ -c -f @MERIDIAN_ROOT@/infra/nftables/meridian-egress.nft
+ExecStart=@NFT@ -f @MERIDIAN_ROOT@/infra/nftables/meridian-egress.nft
+# `systemctl stop` is an explicit, visible rollback: networking returns.
+ExecStop=@NFT@ delete table inet meridian_egress
+
+[Install]
+WantedBy=multi-user.target

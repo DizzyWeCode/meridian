@@ -318,6 +318,14 @@ nft-verify: ## Verify the allowlist blocks direct egress and Tor works (sudo)
 nft-rollback: ## Remove the host egress allowlist and restore networking (sudo)
 	sudo scripts/nft_rollback.sh
 
+.PHONY: nft-install
+nft-install: ## Persist the allowlist across reboots via a root systemd unit (sudo)
+	sudo scripts/install_egress_unit.sh
+
+.PHONY: nft-uninstall
+nft-uninstall: ## Remove the boot-time egress unit and restore networking (sudo)
+	sudo scripts/install_egress_unit.sh --uninstall
+
 # ---------------------------------------------------------------------------
 # Incident response
 # ---------------------------------------------------------------------------

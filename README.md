@@ -175,6 +175,7 @@ meridian/
 │   ├── tor.Dockerfile             ← client-only Tor image
 │   ├── torrc.hardened             ← circuit isolation, safe logging, loopback-only SOCKS
 │   ├── systemd/                   ← target, stack/tor/api/web, backup + anoncheck timers
+│   ├── systemd-root/              ← boot-time egress allowlist (root unit)
 │   └── nftables/
 │       └── meridian-egress.nft    ← host egress allowlist (output hook)
 ├── scripts/
@@ -182,6 +183,7 @@ meridian/
 │   ├── backup.sh / backup_init.sh / backup_check.sh   ← restic, encrypted at rest
 │   ├── restore_drill.sh / restore_live.sh             ← rehearsal + guarded live restore
 │   ├── install_systemd.sh         ← render + install user units
+│   ├── install_egress_unit.sh     ← install boot-time root egress unit
 │   ├── nft_apply.sh / nft_verify.sh / nft_rollback.sh ← root-only egress ops
 │   └── incident_check.sh          ← fast offline post-incident sweep
 ├── sql/
@@ -251,7 +253,7 @@ make backup                       # encrypted nightly snapshot (DB + .env + CAS)
 make backup-check                 # verify repo opens and data is intact
 make restore-drill-db             # rehearse a full restore into a scratch DB
 make systemd-enable               # install units + backup/anoncheck timers
-sudo make nft-apply               # host egress allowlist (pull images first)
+sudo make nft-install             # persist egress allowlist across reboots
 make incident-check               # fast sweep after anything suspicious
 ```
 

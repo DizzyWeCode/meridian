@@ -121,6 +121,8 @@ services:
       - ALL
     cap_add:
       - CHOWN
+      # Needed to traverse/chown a persisted /var/lib/tor that Tor set to 0700.
+      - DAC_OVERRIDE
       - SETUID
       - SETGID
     security_opt:

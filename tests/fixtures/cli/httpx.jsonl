@@ -1,0 +1,2 @@
+{"url":"https://www.example.org/","status_code":200,"title":"Example Domain","webserver":"nginx","content_type":"text/html","content_length":1256,"tech":["nginx","React"],"cdn_name":"cloudflare"}
+{"url":"https://api.example.org:8443/","status_code":401,"title":"","webserver":"envoy","content_type":"application/json","content_length":64,"tech":["Envoy"],"cdn_name":""}

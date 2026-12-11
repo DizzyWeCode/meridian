@@ -1,0 +1,6 @@
+{"type":"begin","data":{"path":{"text":"notes.txt"}}}
+{"type":"match","data":{"path":{"text":"notes.txt"},"lines":{"text":"the password is hunter2\n"},"line_number":3,"absolute_offset":42,"submatches":[{"match":{"text":"password"},"start":4,"end":12}]}}
+{"type":"context","data":{"path":{"text":"notes.txt"},"lines":{"text":"context line\n"},"line_number":2}}
+{"type":"match","data":{"path":{"text":"sub/creds.txt"},"lines":{"text":"ACME password rotated\n"},"line_number":8,"absolute_offset":120,"submatches":[{"match":{"text":"password"},"start":5,"end":13}]}}
+{"type":"end","data":{"path":{"text":"notes.txt"}}}
+{"type":"summary","data":{}}

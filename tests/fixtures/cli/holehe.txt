@@ -1,0 +1,6 @@
+[*] Checking analyst@example.org
+[+] adobe.com
+[+] amazon.com
+[+] github.com
+[-] notused.example
+[+] Email checked: analyst@example.org

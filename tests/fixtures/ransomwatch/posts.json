@@ -1,0 +1,26 @@
+[
+  {
+    "group_name": "Play",
+    "post_title": "Acme Manufacturing Ltd",
+    "post_url": "http://playexample.onion/topic/acme",
+    "discovered": "2026-12-08T21:42:01+00:00",
+    "published": "2026-12-08T21:41:46+00:00",
+    "description": "Sample claim used by the offline contract test.",
+    "website": "www.acme.example",
+    "screen": "https://images.example/acme.png"
+  },
+  {
+    "group": "lockbit",
+    "victim": "Northwind Traders",
+    "link": "http://lockbitexample.onion/post/42",
+    "date": "2026-12-07T09:00:00Z",
+    "description": "Second sample record.",
+    "website": "northwind.example"
+  },
+  {
+    "group_name": "unknown",
+    "title": "No Link Victim",
+    "published": "2026-12-06T00:00:00Z"
+  },
+  "not-a-record"
+]

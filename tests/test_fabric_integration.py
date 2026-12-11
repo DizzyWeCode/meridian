@@ -11,32 +11,58 @@ reuse, full provenance on entity observations, and Postgres-only search.
 
 from __future__ import annotations
 
+import json
 import sys
 import unittest
 import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+ADAPTERS = ROOT / "packages" / "adapters"
+FIXTURES = ROOT / "tests" / "fixtures"
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ADAPTERS))
 
 from packages.core.models import ObservationEnvelope  # noqa: E402
 from packages.core.models import sha256_text  # noqa: E402
 from packages.fabric import queries  # noqa: E402
 from packages.fabric.db import connect, is_available  # noqa: E402
 from packages.fabric.search import search_all  # noqa: E402
-from packages.fabric.writer import ensure_workspace, ingest_observation  # noqa: E402
+from packages.fabric.writer import (  # noqa: E402
+    ensure_workspace,
+    ingest_envelopes,
+    ingest_observation,
+)
 
 ADAPTER = "pytest_fabric"
+# Re-label collected envelopes so the backfill proof never touches real
+# `ransomwatch` rows and cleanup can target exactly this test's output.
+RANSOMWATCH_ADAPTER = "pytest_ransomwatch"
 UNIQUE_TOKEN = "zetaquuxfabric"
 
 
 def _cleanup(conn) -> None:
-    conn.execute(
-        "DELETE FROM entity_edge WHERE observation_id IN "
-        "(SELECT id FROM observation WHERE adapter = %s)",
-        (ADAPTER,),
-    )
-    conn.execute("DELETE FROM observation WHERE adapter = %s", (ADAPTER,))
+    for adapter in (ADAPTER, RANSOMWATCH_ADAPTER):
+        conn.execute(
+            "DELETE FROM entity_edge WHERE observation_id IN "
+            "(SELECT id FROM observation WHERE adapter = %s)",
+            (adapter,),
+        )
+        conn.execute("DELETE FROM observation WHERE adapter = %s", (adapter,))
+
+
+def _collect_ransomwatch() -> list[dict]:
+    """Run the real adapter over the recorded fixture, fully offline."""
+    import ransomwatch
+
+    posts = json.loads((FIXTURES / "ransomwatch" / "posts.json").read_text())
+    ctx = ransomwatch.Context(ransomwatch.MANIFEST, egress_mode="tor")
+    ctx._ensure_tor = lambda: None  # type: ignore[method-assign]
+    ctx.get_json = lambda url, **kwargs: posts  # type: ignore[method-assign]
+    envelopes = ransomwatch.Ransomwatch().collect(ctx)
+    for env in envelopes:
+        env["adapter"] = RANSOMWATCH_ADAPTER
+    return envelopes
 
 
 def _envelope(*, source_hash: str, case_id: str | None = None) -> ObservationEnvelope:
@@ -85,6 +111,45 @@ class FabricIntegrationTests(unittest.TestCase):
         self.assertTrue(second.deduplicated)
         self.assertEqual(first.observation_id, second.observation_id)
         self.assertTrue(first.entity_ids)
+
+    def test_ransomwatch_backfill_is_idempotent(self):
+        """Re-running the same collected batch inserts nothing the second time.
+
+        This is the Phase 2 acceptance proof: a real adapter's `source_hash`
+        survives re-collection (only `collected_at` changes), so a backfill can
+        be retried without duplicating claims.
+        """
+        first = _collect_ransomwatch()
+        second = _collect_ransomwatch()
+
+        self.assertTrue(first, "fixture should yield at least one observation")
+        self.assertEqual(
+            [e["source_hash"] for e in first],
+            [e["source_hash"] for e in second],
+            "source_hash must be deterministic across runs",
+        )
+
+        with connect() as conn:
+            r1 = ingest_envelopes(
+                conn,
+                [ObservationEnvelope.from_dict(e) for e in first],
+                self.workspace_id,
+            )
+            conn.commit()
+        with connect() as conn:
+            r2 = ingest_envelopes(
+                conn,
+                [ObservationEnvelope.from_dict(e) for e in second],
+                self.workspace_id,
+            )
+            conn.commit()
+
+        self.assertFalse(any(r.deduplicated for r in r1))
+        self.assertTrue(all(r.deduplicated for r in r2))
+        self.assertEqual(
+            [r.observation_id for r in r1],
+            [r.observation_id for r in r2],
+        )
 
     def test_entity_reuse_and_provenance(self):
         source_hash = sha256_text("provenance-fixture")

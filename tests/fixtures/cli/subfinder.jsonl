@@ -1,0 +1,4 @@
+{"host":"www.example.org","input":"example.org","source":"crtsh"}
+{"host":"api.example.org","input":"example.org","source":"hackertarget"}
+{"host":"api.example.org","input":"example.org","source":"crtsh"}
+{"host":"dev.example.org","input":"example.org","source":""}

@@ -1,0 +1,6 @@
+[*] Checking username alice on:
+[+] GitHub: https://github.com/alice
+[+] GitLab: https://gitlab.com/alice
+[*] Checking username alice on: Some platform
+[+] HackerNews: https://news.ycombinator.com/user?id=alice
+[-] NotPresent: https://example.com/alice

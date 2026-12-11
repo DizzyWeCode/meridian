@@ -1,0 +1,24 @@
+{
+  "data": [
+    {
+      "group": "Akira",
+      "post_title": "Contoso Health",
+      "post_url": "http://akiraexample.onion/claims/contoso",
+      "discovered": "2026-12-09T12:00:00+00:00",
+      "activity": "Healthcare",
+      "country": "us",
+      "website": "https://contoso.example",
+      "description": "Sample recent claim.",
+      "screenshot": "https://images.example/contoso.png"
+    },
+    {
+      "group_name": "Clop",
+      "victim": "Fabrikam",
+      "link": "http://clopexample.onion/leak/fabrikam",
+      "published": "2026-12-08T08:30:00+00:00",
+      "sector": "not found",
+      "country_code": "DE",
+      "domain": "fabrikam.example"
+    }
+  ]
+}

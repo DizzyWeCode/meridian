@@ -1,0 +1,20 @@
+[
+  {
+    "url": "https://example.org/",
+    "title": "Example Domain",
+    "timestamp": "2026-12-09T10:00:00+00:00",
+    "tags": "reference demo",
+    "status": "succeeded",
+    "mime_type": "text/html",
+    "size": 1256
+  },
+  {
+    "url": "https://example.org/large",
+    "title": "Oversized capture",
+    "timestamp": "2026-12-09T11:00:00+00:00",
+    "tags": ["demo"],
+    "status": "succeeded",
+    "mime_type": "text/html",
+    "size": 600000000
+  }
+]

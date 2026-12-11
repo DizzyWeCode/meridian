@@ -20,6 +20,7 @@ import { EntityChip } from '@/components/ui/EntityChip';
 import { ExternalLink } from '@/components/ui/ExternalLink';
 import { ProvenancePopover } from '@/components/ui/ProvenancePopover';
 import { SideSheet } from '@/components/ui/SideSheet';
+import { ERQueuePanel } from '@/components/er/ERQueuePanel';
 import { SplitPane } from '@/components/ui/SplitPane';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { TaintBadge, taintRowClass } from '@/components/ui/TaintBadge';
@@ -42,6 +43,7 @@ export default function CaseWorkbenchPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const caseRef = decodeURIComponent(params.id);
+  const [erOpen, setErOpen] = React.useState(false);
 
   const tabParam = (searchParams.get('tab') ?? 'overview') as TabKey;
   const activeTab: TabKey = TABS.some((t) => t.key === tabParam) ? tabParam : 'overview';
@@ -325,27 +327,59 @@ export default function CaseWorkbenchPage() {
       ) : null}
 
       {activeTab === 'entities' ? (
-        entities.length === 0 ? (
-          <EmptyState
-            title="No entities linked to this case yet"
-            body="Entities appear automatically once observations referencing subjects are ingested into this case."
-          />
-        ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {entities.map((ent) => (
-              <div
-                key={`${ent.kind}:${ent.value}`}
-                className="flex flex-col gap-2 rounded-md border border-line bg-surface p-3"
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-ink-3">
+              {entities.length} linked entit{entities.length === 1 ? 'y' : 'ies'} in this case
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setErOpen(true)}
+                className="rounded border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-amber hover:border-amber"
               >
-                <EntityChip kind={ent.kind} value={ent.value} />
-                <div className="flex items-center justify-between text-xs text-ink-4">
-                  <span>{Array.from(ent.roles).join(', ') || 'subject'}</span>
-                  <span className="font-mono">{ent.count} obs</span>
-                </div>
-              </div>
-            ))}
+                ER Merge / Split Queue
+              </button>
+              <Link
+                href="/graph"
+                className="rounded border border-line-strong bg-surface-2 px-2.5 py-1 text-xs text-cyan hover:border-cyan"
+              >
+                Open Link Graph
+              </Link>
+            </div>
           </div>
-        )
+
+          {entities.length === 0 ? (
+            <EmptyState
+              title="No entities linked to this case yet"
+              body="Entities appear automatically once observations referencing subjects are ingested into this case."
+            />
+          ) : (
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {entities.map((ent) => (
+                <div
+                  key={`${ent.kind}:${ent.value}`}
+                  className="flex flex-col gap-2 rounded-md border border-line bg-surface p-3"
+                >
+                  <EntityChip kind={ent.kind} value={ent.value} />
+                  <div className="flex items-center justify-between text-xs text-ink-4">
+                    <span>{Array.from(ent.roles).join(', ') || 'subject'}</span>
+                    <span className="font-mono">{ent.count} obs</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <SideSheet
+            open={erOpen}
+            onClose={() => setErOpen(false)}
+            title="Entity Resolution Queue"
+            description="Review candidate merges, compare before/after keys, or revert recent merges."
+          >
+            <ERQueuePanel caseEntityIds={new Set(entities.map((e) => e.entity_id))} />
+          </SideSheet>
+        </div>
       ) : null}
 
       {activeTab === 'observations' ? (

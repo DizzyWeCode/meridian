@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { EntityChip } from '@/components/ui/EntityChip';
 import { ProvenancePopover } from '@/components/ui/ProvenancePopover';
 import { SideSheet } from '@/components/ui/SideSheet';
+import { ERQueuePanel } from '@/components/er/ERQueuePanel';
 import { TaintBadge, taintRowClass } from '@/components/ui/TaintBadge';
 
 type TabKey = 'overview' | 'relationships' | 'observations' | 'appearances';
@@ -29,6 +30,7 @@ export default function Entity360Page() {
   const [tab, setTab] = React.useState<TabKey>('overview');
   const [compareIds, setCompareIds] = React.useState<string[]>([]);
   const [compareOpen, setCompareOpen] = React.useState(false);
+  const [erOpen, setErOpen] = React.useState(false);
 
   const entity = entityQuery.data;
   const observations = obsQuery.observations;
@@ -204,7 +206,14 @@ export default function Entity360Page() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setErOpen(true)}
+              className="rounded-md border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-amber hover:border-amber"
+            >
+              Merge / Split (ER)
+            </button>
             {compareIds.length === 2 ? (
               <button
                 type="button"
@@ -391,6 +400,15 @@ export default function Entity360Page() {
             </div>
           ))}
         </div>
+      </SideSheet>
+
+      <SideSheet
+        open={erOpen}
+        onClose={() => setErOpen(false)}
+        title="Entity Resolution — Merge / Split"
+        description="Compare candidate keys side by side, confirm merges, or revert recent merges."
+      >
+        <ERQueuePanel focusEntityId={entity?.id} />
       </SideSheet>
     </div>
   );

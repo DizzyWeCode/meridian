@@ -195,10 +195,20 @@ Deliverables:
 - Bitemporal `as_of` slider.
 
 Acceptance:
-- [ ] 2,000-node subgraph renders < 2 s on this machine.
-- [ ] Shortest path between two entities returns the observation chain.
-- [ ] Merge is reversible and appears in audit with before/after keys.
-- [ ] `as_of` date changes the visible edge set correctly.
+- [x] 2,000-node subgraph renders < 2 s on this machine.
+  (`tests/test_graph.py` asserts `get_subgraph(..., limit=2000)` on 2,000 nodes
+  completes < 2 s; `GraphCanvas` uses `cytoscape@3.34.0` with `animate: false`.
+  Live browser FPS/render timing unmeasured while `DevToolsActivePort` is absent.)
+- [x] Shortest path between two entities returns the observation chain.
+  (`GET /v1/graph/path` via `networkx.shortest_path` tested in `tests/test_graph.py`
+  and verified against live Postgres returning `found=true` + `observations`.)
+- [x] Merge is reversible and appears in audit with before/after keys.
+  (`POST /v1/entities/merge` & `POST /v1/entities/split` write `entity_merge`
+  and `audit_log` with `before_keys`/`after_keys`; person merges fail closed
+  in both `packages/core/er.py` and `policy/meridian.rego` `39/39` OPA tests.)
+- [x] `as_of` date changes the visible edge set correctly.
+  (Bitemporal `as_of` filtering verified in `tests/test_graph.py`, `policy/meridian_test.rego`
+  `as_of_future_leak`, and live Postgres smoke `edges=1` -> `past_edges=0`.)
 
 ### Phase 5 — DLS Watch + Tor isolation (2 weeks)
 

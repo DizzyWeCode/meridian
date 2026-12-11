@@ -12,6 +12,8 @@
 
 export type Taint = 'A' | 'B' | 'C';
 
+export const MAX_PAYLOAD_BYTES = 262_144;
+
 // -- health ------------------------------------------------------------------
 
 export interface HealthzResponse {
@@ -325,4 +327,154 @@ export interface LoginResponse {
 
 export interface LogoutResponse {
   ok?: boolean;
+}
+
+
+// -- graph (Phase 4) ---------------------------------------------------------
+
+export interface GraphNode {
+  id: string;
+  type?: string | null;
+  canonical_name?: string | null;
+  kind?: string | null;
+  value_norm?: string | null;
+  confidence?: number | string | null;
+  risk?: string | null;
+  taint?: string | null;
+  degree?: number | null;
+  observation_count?: number | null;
+  keys?: EntityKeyRow[];
+}
+
+export interface GraphEdge {
+  id: string;
+  source?: string;
+  target?: string;
+  subject_id?: string;
+  object_id?: string;
+  predicate?: string | null;
+  confidence?: number | string | null;
+  taint?: string | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+  recorded_at?: string | null;
+  observation_id?: string | null;
+  observation?: ObservationRow | null;
+}
+
+export interface GraphSubgraphResponse {
+  nodes?: GraphNode[];
+  edges?: GraphEdge[];
+  truncated?: boolean;
+  total_nodes?: number;
+  as_of?: string | null;
+}
+
+export interface GraphNeighborsResponse {
+  entity_id?: string;
+  nodes?: GraphNode[];
+  edges?: GraphEdge[];
+  items?: NeighborRow[];
+}
+
+export interface GraphPathResponse {
+  src?: string;
+  dst?: string;
+  found?: boolean;
+  node_ids?: string[];
+  edge_ids?: string[];
+  nodes?: GraphNode[];
+  edges?: GraphEdge[];
+  observations?: ObservationRow[];
+  length?: number;
+}
+
+export interface GraphFilterConfig {
+  case_id?: string;
+  entity_type?: string;
+  predicate?: string;
+  min_confidence?: number;
+  as_of?: string;
+  hide_isolates?: boolean;
+  layout?: string;
+}
+
+export interface SavedGraphView {
+  id: string;
+  name: string;
+  surface?: string;
+  config?: GraphFilterConfig;
+  created_by?: string | null;
+  created_at?: string | null;
+}
+
+export interface GraphViewsResponse {
+  items?: SavedGraphView[];
+  views?: SavedGraphView[];
+  count?: number;
+}
+
+// -- entity resolution (Phase 4) ---------------------------------------------
+
+export interface ERCandidateEntity {
+  id: string;
+  type?: string | null;
+  canonical_name?: string | null;
+  taint?: string | null;
+  confidence?: number | string | null;
+  keys?: EntityKeyRow[];
+  edge_count?: number | null;
+  observation_count?: number | null;
+}
+
+export interface ERCandidate {
+  id?: string;
+  from_id?: string;
+  into_id?: string;
+  source_entity?: string;
+  target_entity?: string;
+  from_entity?: ERCandidateEntity;
+  into_entity?: ERCandidateEntity;
+  score?: number | null;
+  reasons?: string[];
+  requires_approval?: boolean;
+  entity_type?: string | null;
+}
+
+export interface EntityMergeRecord {
+  id: string;
+  source_entity?: string;
+  target_entity?: string;
+  from_id?: string;
+  into_id?: string;
+  source_name?: string | null;
+  target_name?: string | null;
+  moved_keys?: EntityKeyRow[];
+  moved_edges?: Array<{ id?: string; predicate?: string; direction?: string } | string>;
+  rationale?: string | null;
+  reason?: string | null;
+  approval_id?: string | null;
+  reversed_at?: string | null;
+  created_at?: string | null;
+}
+
+export interface ERCandidatesResponse {
+  items?: ERCandidate[];
+  candidates?: ERCandidate[];
+  recent_merges?: EntityMergeRecord[];
+  merges?: EntityMergeRecord[];
+  count?: number;
+}
+
+export interface MergeEntityInput {
+  from_id: string;
+  into_id: string;
+  reason: string;
+  approval_id?: string;
+  human_confirmed?: boolean;
+}
+
+export interface SplitEntityInput {
+  merge_id: string;
+  reason: string;
 }

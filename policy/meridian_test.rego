@@ -212,3 +212,152 @@ test_tier_b_has_isolation_obligation if {
 	})
 	obs["isolate_egress"]
 }
+
+# --- Phase 4: merge safety & graph export ----------------------------------
+
+test_person_merge_without_human_confirmation_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "merge_person",
+		"resource": {"taint": "A"},
+		"context": {"approval_id": "ap1"},
+	})
+	reasons["person_merge_requires_human_confirmation"]
+	not authz.allow with input as merged({
+		"action": "merge_person",
+		"resource": {"taint": "A"},
+		"context": {"approval_id": "ap1"},
+	})
+}
+
+test_person_merge_owner_reversible_allowed if {
+	authz.allow with input as merged({
+		"action": "merge_person",
+		"actor": {"id": "u_owner", "role": "owner"},
+		"resource": {"taint": "A"},
+		"context": {"approval_id": "ap1", "human_confirmed": true, "reversible": true},
+	})
+}
+
+test_person_merge_reviewer_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "merge_person",
+		"actor": {"id": "u_rev", "role": "reviewer"},
+		"resource": {"taint": "A"},
+		"context": {"approval_id": "ap1", "human_confirmed": true, "reversible": true},
+	})
+	reasons["person_merge_role_insufficient"]
+}
+
+test_person_merge_readonly_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "merge_person",
+		"actor": {"id": "u_ro", "role": "readonly"},
+		"resource": {"taint": "A"},
+		"context": {"approval_id": "ap1", "human_confirmed": true, "reversible": true},
+	})
+	reasons["person_merge_role_insufficient"]
+}
+
+test_person_merge_non_reversible_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "merge_person",
+		"actor": {"id": "u_owner", "role": "owner"},
+		"resource": {"taint": "A"},
+		"context": {"approval_id": "ap1", "human_confirmed": true, "reversible": false},
+	})
+	reasons["merge_must_be_reversible"]
+}
+
+test_graph_export_as_of_future_leak_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "graph_export",
+		"actor": {"id": "u_owner", "role": "owner"},
+		"resource": {"taint": "A", "recorded_at": "2026-12-11T00:00:01Z"},
+		"context": {"as_of": "2026-12-11T00:00:00Z"},
+	})
+	reasons["as_of_future_leak"]
+}
+
+test_export_evidence_as_of_future_leak_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "export_evidence",
+		"actor": {"id": "u_rev", "role": "reviewer"},
+		"resource": {"taint": "A", "recorded_at": "2026-12-12T00:00:00Z"},
+		"context": {"as_of": "2026-12-11T00:00:00Z"},
+	})
+	reasons["as_of_future_leak"]
+}
+
+test_graph_export_as_of_past_allowed if {
+	authz.allow with input as merged({
+		"action": "graph_export",
+		"actor": {"id": "u_rev", "role": "reviewer"},
+		"resource": {"taint": "A", "recorded_at": "2026-12-10T23:59:59Z"},
+		"context": {"as_of": "2026-12-11T00:00:00Z"},
+	})
+}
+
+test_graph_export_as_of_exact_boundary_allowed if {
+	authz.allow with input as merged({
+		"action": "graph_export",
+		"actor": {"id": "u_owner", "role": "owner"},
+		"resource": {"taint": "A", "recorded_at": "2026-12-11T00:00:00Z"},
+		"context": {"as_of": "2026-12-11T00:00:00Z"},
+	})
+}
+
+test_graph_export_tier_c_without_approval_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "graph_export",
+		"actor": {"id": "u_owner", "role": "owner"},
+		"resource": {"taint": "C"},
+	})
+	reasons["tier_c_graph_export_requires_approval"]
+}
+
+test_graph_export_tier_c_with_approval_owner_allowed if {
+	authz.allow with input as merged({
+		"action": "graph_export",
+		"actor": {"id": "u_owner", "role": "owner"},
+		"resource": {"taint": "C"},
+		"context": {"approval_id": "ap1"},
+	})
+}
+
+test_graph_export_tier_c_with_approval_reviewer_allowed if {
+	authz.allow with input as merged({
+		"action": "graph_export",
+		"actor": {"id": "u_rev", "role": "reviewer"},
+		"resource": {"taint": "C"},
+		"context": {"approval_id": "ap1"},
+	})
+}
+
+test_graph_export_readonly_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "graph_export",
+		"actor": {"id": "u_ro", "role": "readonly"},
+		"resource": {"taint": "A"},
+		"context": {"approval_id": "ap1"},
+	})
+	reasons["export_role_insufficient"]
+}
+
+test_graph_export_analyst_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "graph_export",
+		"actor": {"id": "u1", "role": "analyst"},
+		"resource": {"taint": "A"},
+		"context": {"approval_id": "ap1"},
+	})
+	reasons["export_role_insufficient"]
+}
+
+test_graph_export_tier_b_without_approval_denied if {
+	reasons := authz.deny with input as merged({
+		"action": "graph_export",
+		"actor": {"id": "u_owner", "role": "owner"},
+		"resource": {"taint": "B"},
+	})
+	reasons["tier_b_export_requires_approval"]
+}

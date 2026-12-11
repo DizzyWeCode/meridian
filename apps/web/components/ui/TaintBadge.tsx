@@ -35,10 +35,11 @@ export interface TaintBadgeProps {
   taint: Taint | string | null | undefined;
   /** Show the word next to the letter (always on for C). */
   showWord?: boolean;
+  size?: "sm" | "md";
   className?: string;
 }
 
-export function TaintBadge({ taint, showWord = false, className = "" }: TaintBadgeProps) {
+export function TaintBadge({ taint, showWord = false, size = "md", className = "" }: TaintBadgeProps) {
   if (!taint) {
     return (
       <span
@@ -60,7 +61,7 @@ export function TaintBadge({ taint, showWord = false, className = "" }: TaintBad
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${style.className} ${className}`}
+      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-medium ${size === "sm" ? "text-[11px]" : "text-xs"} ${style.className} ${className}`}
       title={style.title}
     >
       {isBreach ? <IconShieldBreach size={11} /> : null}

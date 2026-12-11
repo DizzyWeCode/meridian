@@ -11,16 +11,18 @@
 # Input shape (documented in docs/01-architecture.md):
 # {
 #   "action":   "fetch_url" | "store_evidence" | "export_evidence" |
-#               "external_share" | "cloud_llm" | "port_scan" |
+#               "graph_export" | "external_share" | "cloud_llm" | "port_scan" |
 #               "merge_person" | "delete_evidence" | "run_play",
 #   "actor":    {"id": "...", "role": "owner|analyst|reviewer|readonly"},
 #   "resource": {"taint": "A|B|C", "url": "...", "sha256": "...", "size_bytes": n,
-#                "classification": "...", "spend_usd": n, "host": "..."},
+#                "classification": "...", "spend_usd": n, "host": "...",
+#                "recorded_at": "RFC3339"},
 #   "tool":     {"name": "...", "taint_max": "A|B|C"},
 #   "case":     {"id": "...", "auth_reference": "...", "classification": "...",
 #                "authorized_targets": ["..."]},
 #   "context":  {"approval_id": "...", "egress_mode": "direct|tor",
-#                "budget_usd": n, "human_confirmed": bool}
+#                "budget_usd": n, "human_confirmed": bool,
+#                "reversible": bool, "as_of": "RFC3339"}
 # }
 
 package meridian.authz
@@ -33,6 +35,7 @@ known_actions := {
 	"fetch_url",
 	"store_evidence",
 	"export_evidence",
+	"graph_export",
 	"external_share",
 	"cloud_llm",
 	"port_scan",
@@ -48,6 +51,10 @@ valid_taints := {"A", "B", "C"}
 storable_taints := {"A", "B", "C"}
 
 export_roles := {"owner", "reviewer"}
+
+export_actions := {"export_evidence", "graph_export"}
+
+merge_roles := {"owner", "analyst"}
 
 payload_extensions := {
 	"zip", "7z", "rar", "tar", "gz", "tgz", "bz2", "xz",
@@ -143,14 +150,31 @@ deny contains "evidence_bad_size" if {
 # --- export / share / delete ----------------------------------------------
 
 deny contains "export_role_insufficient" if {
-	input.action == "export_evidence"
+	export_actions[input.action]
 	not export_roles[input.actor.role]
 }
 
 deny contains "tier_b_export_requires_approval" if {
-	input.action == "export_evidence"
+	export_actions[input.action]
 	input.resource.taint == "B"
 	not approval_present
+}
+
+deny contains "tier_c_graph_export_requires_approval" if {
+	input.action == "graph_export"
+	input.resource.taint == "C"
+	not approval_present
+}
+
+deny contains "as_of_future_leak" if {
+	export_actions[input.action]
+	as_of := object.get(input.context, "as_of", "")
+	as_of != ""
+	as_of != null
+	recorded_at := object.get(input.resource, "recorded_at", "")
+	recorded_at != ""
+	recorded_at != null
+	parse_ts_ns(recorded_at) > parse_ts_ns(as_of)
 }
 
 deny contains "delete_requires_approval" if {
@@ -230,7 +254,26 @@ deny contains "person_merge_requires_human_confirmation" if {
 	not object.get(input.context, "human_confirmed", false) == true
 }
 
+deny contains "person_merge_role_insufficient" if {
+	input.action == "merge_person"
+	not merge_roles[input.actor.role]
+}
+
+deny contains "merge_must_be_reversible" if {
+	input.action == "merge_person"
+	object.get(input.context, "reversible", true) != true
+}
+
 # --- helper predicates -----------------------------------------------------
+
+parse_ts_ns(s) := ns if {
+	is_string(s)
+	ns := time.parse_rfc3339_ns(s)
+} else := ns if {
+	is_string(s)
+	regex.match(`^\d{4}-\d{2}-\d{2}$`, s)
+	ns := time.parse_rfc3339_ns(concat("", [s, "T00:00:00Z"]))
+}
 
 approval_present if {
 	object.get(input.context, "approval_id", "") != ""

@@ -12,6 +12,21 @@ the commit range is the authoritative record. The project intends to adopt
 
 ### Added
 
+- **Phase 4 Graph & Entity Resolution (`packages/core/er.py`, `packages/fabric/graph.py`,
+  `packages/api/routes/{graph,entities}.py`, `apps/web/app/(console)/graph/page.tsx`):**
+  - Pure L3 ER scoring (`er.py`) with explainable reasons and mandatory human
+    approval for `person` merges.
+  - L2 `graph.py` + `/v1/graph/{subgraph,neighbors,path,centrality,views}` and
+    `/v1/er/candidates`, `/v1/entities/{merge,split}` with bitemporal `as_of`
+    filtering, `networkx` shortest path + observation provenance chain, and
+    reversible merge/split writing `before_keys`/`after_keys` to `audit_log`.
+  - OPA Rego rules (`policy/meridian.rego`, 39/39 tests + `tests/test_policy.py`)
+    enforcing person-merge approval/reversibility, `as_of` temporal non-leakage,
+    and Tier-C `graph_export` fail-closed guards.
+  - Cytoscape.js `GraphCanvas` (`/graph` filter rail, `as_of` slider, shift-click
+    shortest path, double-click neighbor expand, PNG/GEXF/CSV export) and
+    `ERQueuePanel` merge/split UI.
+
 - **Phase 3 Console Shell (`apps/web/`):** Next.js 16 App Router operator console
   with grouped 12-item sidebar (*Investigation*, *Monitoring & Ops*, *Governance*),
   active-case Topbar switcher, `⌘K` command palette, `?` shortcut sheet,

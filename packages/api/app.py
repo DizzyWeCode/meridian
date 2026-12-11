@@ -700,3 +700,10 @@ def sync_tools(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     conn.commit()
     return queries.to_jsonable({"synced": counts})
+
+
+from .routes.entities import router as _entities_router  # noqa: E402
+from .routes.graph import router as _graph_router  # noqa: E402
+
+app.include_router(_graph_router)
+app.include_router(_entities_router)

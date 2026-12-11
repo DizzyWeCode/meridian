@@ -21,18 +21,31 @@ import type {
   AuditListResponse,
   CaseListResponse,
   CaseRow,
+  ERCandidate,
+  ERCandidatesResponse,
   EntityHit,
   EntityListResponse,
+  EntityMergeRecord,
   EntityRow,
+  GraphEdge,
+  GraphFilterConfig,
+  GraphNeighborsResponse,
+  GraphNode,
+  GraphPathResponse,
+  GraphSubgraphResponse,
+  GraphViewsResponse,
   HealthzResponse,
   LoginResponse,
   LogoutResponse,
   MeResponse,
+  MergeEntityInput,
   NeighborRow,
   ObservationHit,
   ObservationListResponse,
   ObservationRow,
+  SavedGraphView,
   SearchResponse,
+  SplitEntityInput,
   StatsResponse,
   ToolListResponse,
   ToolRow,
@@ -283,22 +296,34 @@ export function useObservation(id: string | undefined) {
 export interface ObservationEnvelopeInput {
   adapter: string;
   adapter_version: string;
-  source_uri: string;
+  /** Optional provenance pointer; the console's manual sheet omits it. */
+  source_uri?: string;
+  /** Lowercase sha256 hex of the canonical payload JSON (computed in-browser). */
   source_hash: string;
   taint: 'A' | 'B' | 'C';
-  legal_basis: string;
+  legal_basis?: string;
   observed_at?: string;
   case_id?: string | null;
   payload: Record<string, unknown>;
 }
 
+/** POST /v1/observations response (packages/api/app.py `ingest`). */
+export interface IngestResponse {
+  /** Number of envelopes submitted in this request. */
+  count?: number;
+  /** How many were skipped as (adapter, source_hash) duplicates. */
+  deduplicated?: number;
+  items?: unknown[];
+}
+
 export function useIngestObservation() {
   const qc = useQueryClient();
-  return useMutation<{ count?: number; deduplicated?: number }, ApiError, ObservationEnvelopeInput>({
-    mutationFn: (envelope) => api.post('/v1/observations', envelope),
+  return useMutation<IngestResponse, ApiError, ObservationEnvelopeInput>({
+    mutationFn: (envelope) => api.post<IngestResponse>('/v1/observations', envelope),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['stats'] });
       void qc.invalidateQueries({ queryKey: ['audit'] });
+      void qc.invalidateQueries({ queryKey: ['cases'] });
       void qc.invalidateQueries({ queryKey: ['case-observations'] });
       void qc.invalidateQueries({ queryKey: ['entity'] });
       void qc.invalidateQueries({ queryKey: ['search'] });
@@ -548,4 +573,242 @@ export function useNotifications(): DerivedNotification[] {
     }
     return notes;
   }, [health.isError, health.data, stats.approvals, stats.claims24h]);
+}
+
+
+// -- graph & entity resolution (Phase 4) -------------------------------------
+
+export interface GraphSubgraphParams {
+  case_id?: string;
+  entity_type?: string;
+  predicate?: string;
+  min_confidence?: number;
+  as_of?: string;
+  hide_isolates?: boolean;
+  limit?: number;
+}
+
+/** Normalize edge endpoints regardless of whether the API used source/target or subject_id/object_id. */
+export function normalizeGraphEdge(edge: GraphEdge): GraphEdge & { source: string; target: string } {
+  return {
+    ...edge,
+    source: edge.source ?? edge.subject_id ?? '',
+    target: edge.target ?? edge.object_id ?? '',
+  };
+}
+
+export function useGraphSubgraph(params: GraphSubgraphParams, enabled = true) {
+  const {
+    case_id = '',
+    entity_type = '',
+    predicate = '',
+    min_confidence,
+    as_of = '',
+    hide_isolates = false,
+    limit = 2000,
+  } = params;
+
+  return useQuery<{
+    nodes: GraphNode[];
+    edges: Array<GraphEdge & { source: string; target: string }>;
+    truncated: boolean;
+    total_nodes?: number;
+    as_of?: string | null;
+  }>({
+    queryKey: [
+      'graph-subgraph',
+      case_id,
+      entity_type,
+      predicate,
+      min_confidence ?? null,
+      as_of,
+      hide_isolates,
+      limit,
+    ],
+    queryFn: async () => {
+      const data = await api.get<GraphSubgraphResponse>('/v1/graph/subgraph', {
+        limit,
+        ...(case_id ? { case_id } : {}),
+        ...(entity_type ? { entity_type } : {}),
+        ...(predicate ? { predicate } : {}),
+        ...(typeof min_confidence === 'number' && min_confidence > 0
+          ? { min_confidence }
+          : {}),
+        ...(as_of ? { as_of } : {}),
+        ...(hide_isolates ? { hide_isolates: 'true' } : {}),
+      });
+      const nodes = pickArray<GraphNode>(data, ['nodes']);
+      const edges = pickArray<GraphEdge>(data, ['edges'])
+        .map(normalizeGraphEdge)
+        .filter((e) => e.source && e.target);
+      return {
+        nodes,
+        edges,
+        truncated: Boolean(data.truncated),
+        total_nodes: data.total_nodes,
+        as_of: data.as_of,
+      };
+    },
+    enabled,
+    retry: RETRY,
+    staleTime: 15_000,
+  });
+}
+
+export function useExpandGraphNeighbors() {
+  return useMutation<
+    {
+      nodes: GraphNode[];
+      edges: Array<GraphEdge & { source: string; target: string }>;
+    },
+    ApiError,
+    { entity_id: string; as_of?: string }
+  >({
+    mutationFn: async ({ entity_id, as_of }) => {
+      const data = await api.get<GraphNeighborsResponse>(
+        `/v1/graph/neighbors/${encodeURIComponent(entity_id)}`,
+        as_of ? { as_of } : undefined,
+      );
+      const nodes = pickArray<GraphNode>(data, ['nodes']);
+      const rawEdges = pickArray<GraphEdge>(data, ['edges']);
+      if (rawEdges.length > 0) {
+        return {
+          nodes,
+          edges: rawEdges.map(normalizeGraphEdge).filter((e) => e.source && e.target),
+        };
+      }
+      // Fallback if backend returns NeighborRow[] under `items`
+      const items = pickArray<NeighborRow>(data, ['items']);
+      const nodeMap = new Map<string, GraphNode>();
+      const edges: Array<GraphEdge & { source: string; target: string }> = [];
+      for (const item of items) {
+        if (item.subject_id && !nodeMap.has(item.subject_id)) {
+          nodeMap.set(item.subject_id, {
+            id: item.subject_id,
+            canonical_name: item.subject_name ?? item.subject_id,
+            type: item.subject_type ?? 'other',
+          });
+        }
+        if (item.object_id && !nodeMap.has(item.object_id)) {
+          nodeMap.set(item.object_id, {
+            id: item.object_id,
+            canonical_name: item.object_name ?? item.object_id,
+            type: item.object_type ?? 'other',
+          });
+        }
+        if (item.subject_id && item.object_id) {
+          edges.push({
+            id: item.id,
+            source: item.subject_id,
+            target: item.object_id,
+            predicate: item.predicate,
+            confidence: item.confidence,
+            taint: item.taint,
+            valid_from: item.valid_from,
+            valid_to: item.valid_to,
+            recorded_at: item.recorded_at,
+            observation_id: item.observation_id,
+          });
+        }
+      }
+      return {
+        nodes: nodes.length > 0 ? nodes : Array.from(nodeMap.values()),
+        edges,
+      };
+    },
+  });
+}
+
+export function useGraphPath(src?: string | null, dst?: string | null, as_of?: string) {
+  return useQuery<GraphPathResponse>({
+    queryKey: ['graph-path', src ?? null, dst ?? null, as_of ?? ''],
+    queryFn: () =>
+      api.get<GraphPathResponse>('/v1/graph/path', {
+        src: src as string,
+        dst: dst as string,
+        ...(as_of ? { as_of } : {}),
+      }),
+    enabled: Boolean(src && dst && src !== dst),
+    retry: RETRY,
+  });
+}
+
+export function useGraphViews() {
+  const query = useQuery<GraphViewsResponse>({
+    queryKey: ['graph-views'],
+    queryFn: () => api.get<GraphViewsResponse>('/v1/graph/views'),
+    retry: RETRY,
+    staleTime: 30_000,
+  });
+  const views = React.useMemo(
+    () => pickArray<SavedGraphView>(query.data, ['items', 'views']),
+    [query.data],
+  );
+  return { ...query, views };
+}
+
+export function useSaveGraphView() {
+  const qc = useQueryClient();
+  return useMutation<SavedGraphView, ApiError, { name: string; config: GraphFilterConfig }>({
+    mutationFn: (body) =>
+      api.post<SavedGraphView>('/v1/graph/views', {
+        name: body.name,
+        surface: 'graph',
+        config: body.config,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['graph-views'] });
+    },
+  });
+}
+
+export function useERCandidates(enabled = true) {
+  const query = useQuery<ERCandidatesResponse>({
+    queryKey: ['er-candidates'],
+    queryFn: () => api.get<ERCandidatesResponse>('/v1/er/candidates'),
+    enabled,
+    retry: RETRY,
+    staleTime: 15_000,
+  });
+  const candidates = React.useMemo(
+    () => pickArray<ERCandidate>(query.data, ['items', 'candidates']),
+    [query.data],
+  );
+  const recentMerges = React.useMemo(
+    () => pickArray<EntityMergeRecord>(query.data, ['recent_merges', 'merges']),
+    [query.data],
+  );
+  return { ...query, candidates, recentMerges };
+}
+
+export function useMergeEntities() {
+  const qc = useQueryClient();
+  return useMutation<EntityMergeRecord, ApiError, MergeEntityInput>({
+    mutationFn: (input) =>
+      api.post<EntityMergeRecord>(
+        '/v1/entities/merge',
+        Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined && v !== '')),
+      ),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['er-candidates'] });
+      void qc.invalidateQueries({ queryKey: ['graph-subgraph'] });
+      void qc.invalidateQueries({ queryKey: ['entity'] });
+      void qc.invalidateQueries({ queryKey: ['audit'] });
+      void qc.invalidateQueries({ queryKey: ['stats'] });
+    },
+  });
+}
+
+export function useSplitEntity() {
+  const qc = useQueryClient();
+  return useMutation<{ ok?: boolean; reversed_at?: string }, ApiError, SplitEntityInput>({
+    mutationFn: (input) => api.post('/v1/entities/split', input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['er-candidates'] });
+      void qc.invalidateQueries({ queryKey: ['graph-subgraph'] });
+      void qc.invalidateQueries({ queryKey: ['entity'] });
+      void qc.invalidateQueries({ queryKey: ['audit'] });
+      void qc.invalidateQueries({ queryKey: ['stats'] });
+    },
+  });
 }

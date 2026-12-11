@@ -322,6 +322,20 @@ Decision output: `{ "allow": false, "reasons": ["payload_extension_forbidden"], 
 The API calls policy **before** every consequential action. There is no "trusted path"
 that skips it. If OPA is down, the default is deny (fail-closed).
 
+Phase 4 merge-safety and graph-export invariants enforced in `policy/meridian.rego`:
+
+- **Person merge (`merge_person`)**: never automatic; requires `context.approval_id`,
+  `context.human_confirmed == true`, and `actor.role in {"owner", "analyst"}` (never
+  `reviewer` or `readonly`). Rejects non-reversible merges (`context.reversible == false`
+  -> `merge_must_be_reversible`).
+- **Graph export (`graph_export`)**: restricted to `export_roles` (`{"owner", "reviewer"}`;
+  `readonly` and `analyst` are denied). Tier-B and Tier-C rows fail closed unless
+  `context.approval_id` is present (`tier_b_export_requires_approval`,
+  `tier_c_graph_export_requires_approval`).
+- **Bitemporal `as_of` non-leakage (`graph_export`, `export_evidence`)**: when
+  `context.as_of` and `resource.recorded_at` are set, any row with
+  `recorded_at > as_of` is denied (`as_of_future_leak`).
+
 ### 6.5 Search router
 
 Bazzell's DataTool idea, generalized. One search bar, several backends, chosen by

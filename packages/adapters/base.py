@@ -40,7 +40,10 @@ import logging
 import os
 import re
 import secrets
+import shutil
 import socket
+import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -54,6 +57,10 @@ from typing import Any, Iterable, Iterator, Mapping, Sequence
 SCHEMA_VERSION = "observation/1"
 TAINT_RANK = {"A": 0, "B": 1, "C": 2}
 _STORABLE = {"A", "B"}
+
+# Exit code used when an adapter cannot run because an external tool is absent.
+# The run is a structured `blocked` result, not a crash; callers can branch on it.
+EXIT_BLOCKED = 3
 
 # Egress anonymity defaults. These are deliberately not "MERIDIAN/..." because a
 # distinctive UA is a fingerprint that links every request to this deployment.
@@ -104,6 +111,28 @@ class EgressError(AdapterError):
 
 class PolicyDenied(AdapterError):
     pass
+
+
+class BlockedError(AdapterError):
+    """The adapter cannot run because a required external binary is missing.
+
+    This is deliberately distinct from a generic failure: a blocked adapter is a
+    normal, reportable state (the tool is not installed) that the UI renders as
+    `blocked` rather than as an error traceback.
+    """
+
+    def __init__(self, message: str, *, missing: Iterable[str] = (), adapter: str | None = None):
+        super().__init__(message)
+        self.missing = tuple(missing)
+        self.adapter = adapter
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": "blocked",
+            "adapter": self.adapter,
+            "missing": list(self.missing),
+            "reason": str(self),
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -205,6 +234,159 @@ def now_iso() -> str:
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def canonical_json(value: Any) -> str:
+    """Stable JSON: sorted keys, no whitespace, unicode preserved."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def stable_hash(payload: Mapping[str, Any]) -> str:
+    """Hash a normalized item for idempotent ingest.
+
+    `collected_at` is excluded on purpose: it changes every run, and including it
+    would defeat the `(adapter, source_hash)` dedupe in the fabric.
+    """
+    if not isinstance(payload, Mapping):
+        raise AdapterError("stable_hash expects a mapping")
+    doc = {k: v for k, v in payload.items() if k != "collected_at"}
+    return sha256_bytes(canonical_json(doc).encode("utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# External binaries
+# ---------------------------------------------------------------------------
+
+def missing_binaries(
+    names: Iterable[str],
+    *,
+    resolver: Any | None = None,
+) -> tuple[str, ...]:
+    """Return the subset of `names` not resolvable to an executable.
+
+    `resolver` is injectable so tests never depend on what is installed on the
+    machine running them.
+    """
+    find = resolver or shutil.which
+    missing: list[str] = []
+    for name in names:
+        try:
+            found = find(name)
+        except (OSError, TypeError):
+            found = None
+        if not found:
+            missing.append(name)
+    return tuple(missing)
+
+
+def require_binaries(
+    names: Iterable[str],
+    *,
+    adapter: str | None = None,
+    resolver: Any | None = None,
+) -> tuple[str, ...]:
+    """Raise `BlockedError` if any binary is absent; return the resolved names."""
+    names = tuple(names)
+    missing = missing_binaries(names, resolver=resolver)
+    if missing:
+        label = adapter or "adapter"
+        raise BlockedError(
+            f"{label}: required binary not found: {', '.join(missing)}",
+            missing=missing,
+            adapter=adapter,
+        )
+    return names
+
+
+@dataclass
+class CliResult:
+    argv: tuple[str, ...]
+    returncode: int
+    stdout: str
+    stderr: str
+    duration_s: float = 0.0
+    timed_out: bool = False
+
+    @property
+    def ok(self) -> bool:
+        return self.returncode == 0 and not self.timed_out
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "argv": list(self.argv),
+            "returncode": self.returncode,
+            "timed_out": self.timed_out,
+            "duration_s": round(self.duration_s, 3),
+            "stdout_bytes": len(self.stdout.encode("utf-8")),
+            "stderr_bytes": len(self.stderr.encode("utf-8")),
+        }
+
+
+def _to_text(value: Any) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+
+def run_cli(
+    argv: Sequence[str],
+    *,
+    env: Mapping[str, str] | None = None,
+    timeout: float | None = None,
+    input_text: str | None = None,
+    cwd: str | os.PathLike[str] | None = None,
+    check: bool = False,
+) -> CliResult:
+    """Run a subprocess without a shell and normalise its result.
+
+    Adapters use this instead of `subprocess` directly so that timeouts, missing
+    binaries, and decoding are handled the same way everywhere. Network-capable
+    CLIs receive `Context.proxy_env()`; this function never injects clearnet.
+    """
+    argv = tuple(str(a) for a in argv)
+    started = time.monotonic()
+    try:
+        proc = subprocess.run(
+            list(argv),
+            input=input_text,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=dict(env) if env is not None else None,
+            cwd=str(cwd) if cwd is not None else None,
+        )
+    except FileNotFoundError as exc:
+        raise BlockedError(
+            f"binary not found: {argv[0]}",
+            missing=(argv[0],),
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        result = CliResult(
+            argv=argv,
+            returncode=-1,
+            stdout=_to_text(exc.stdout),
+            stderr=_to_text(exc.stderr) or f"timed out after {timeout}s",
+            duration_s=time.monotonic() - started,
+            timed_out=True,
+        )
+        if check:
+            raise AdapterError(f"{argv[0]} timed out after {timeout}s")
+        return result
+
+    result = CliResult(
+        argv=argv,
+        returncode=proc.returncode,
+        stdout=proc.stdout or "",
+        stderr=proc.stderr or "",
+        duration_s=time.monotonic() - started,
+    )
+    if check and not result.ok:
+        raise AdapterError(
+            f"{argv[0]} exited {result.returncode}: {result.stderr.strip()[:400]}"
+        )
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -391,6 +573,39 @@ class Context:
         if not self._last_url:
             raise AdapterError("no request has been made yet")
         return self._last_url
+
+    # -- proxy helpers -----------------------------------------------------
+
+    @property
+    def socks_url(self) -> str:
+        return f"socks5h://{self.tor_socks}"
+
+    def proxy_env(self, base: Mapping[str, str] | None = None) -> dict[str, str]:
+        """Environment for an external CLI that must egress through Tor.
+
+        `socks5h://` keeps DNS resolution at the exit node. Both upper- and
+        lowercase names are set because tools disagree about which they honour.
+        """
+        env = dict(os.environ if base is None else base)
+        url = self.socks_url
+        for key in (
+            "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy",
+            "HTTPS_PROXY", "https_proxy",
+        ):
+            env[key] = url
+        env["NO_PROXY"] = ""
+        env["no_proxy"] = ""
+        env["EGRESS_MODE"] = "tor"
+        return env
+
+    def require_tor(self) -> str:
+        """Assert Tor egress before handing a network-capable CLI the proxy."""
+        if self.egress_mode != "tor":
+            raise EgressError(
+                f"{self.manifest.name}: CLI network egress requires EGRESS_MODE=tor"
+            )
+        self._ensure_tor()
+        return self.socks_url
 
     def _bucket(self, host: str) -> TokenBucket:
         if host not in self._buckets:
@@ -632,36 +847,167 @@ def load_env_file(path: str | os.PathLike[str] = ".env") -> None:
         os.environ.setdefault(key.strip(), value.strip())
 
 
-def adapter_main(adapter: Adapter, argv: Sequence[str] | None = None) -> int:
-    """Shared CLI entrypoint: `python adapter.py --limit 5 --json`."""
+def persist_envelopes(
+    envelopes: Iterable[Mapping[str, Any]],
+    *,
+    workspace_slug: str | None = None,
+    actor_label: str = "adapter",
+) -> list[dict[str, Any]]:
+    """Write adapter envelopes to the fabric and return ingest results.
+
+    Imported lazily so the SDK stays dependency-free for offline adapter runs and
+    so `base` works whether it is imported as a top-level module or as
+    `packages.adapters.base`.
+    """
+    root = str(Path(__file__).resolve().parents[2])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+
+    from packages.core.models import ObservationEnvelope
+    from packages.fabric.db import connect
+    from packages.fabric.writer import ensure_workspace, ingest_envelopes
+
+    parsed: list[ObservationEnvelope] = []
+    for env in envelopes:
+        if isinstance(env, ObservationEnvelope):
+            parsed.append(env)
+        else:
+            parsed.append(ObservationEnvelope.from_dict(env))
+    if not parsed:
+        return []
+
+    with connect() as conn:
+        workspace_id = ensure_workspace(conn, slug=workspace_slug)
+        results = ingest_envelopes(
+            conn, parsed, workspace_id, actor_label=actor_label
+        )
+        conn.commit()
+    return [r.to_dict() for r in results]
+
+
+def run_adapter(
+    adapter: "Adapter | Any",
+    argv: Sequence[str] | None = None,
+    *,
+    description: str | None = None,
+    configure: Any | None = None,
+) -> int:
+    """Shared CLI entrypoint: `python adapter.py --limit 5 --json [--persist]`.
+
+    `adapter` may be an instance, or a callable receiving the parsed namespace
+    and returning an instance. `configure` may add adapter-specific arguments
+    (for example a file path or a search pattern) before parsing.
+
+    Exit codes: 0 success, 2 adapter/egress error, 3 blocked (missing binary).
+    Blocked and error states are structured JSON on stderr, never tracebacks.
+    """
     import argparse
 
-    parser = argparse.ArgumentParser(description=f"Run {adapter.manifest.name}")
+    if isinstance(adapter, Adapter):
+        label = adapter.manifest.name
+    else:
+        label = getattr(getattr(adapter, "manifest", None), "name", None) or "adapter"
+
+    parser = argparse.ArgumentParser(
+        description=description or f"Run {label}"
+    )
+    if configure is not None:
+        configure(parser)
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--case-id", default=None)
     parser.add_argument("--legal-basis", default=None)
+    parser.add_argument(
+        "--egress-mode", default=None, choices=("tor", "direct"),
+        help="override EGRESS_MODE (direct still requires MERIDIAN_ALLOW_CLEARNET=1)",
+    )
     parser.add_argument("--json", action="store_true", help="print full JSON envelopes")
     parser.add_argument("--env", default=".env")
+    parser.add_argument(
+        "--persist", action="store_true",
+        help="write envelopes to the fabric (requires a reachable database)",
+    )
+    parser.add_argument("--workspace", default=None, help="workspace slug for --persist")
+    parser.add_argument("--actor", default="adapter", help="audit actor label")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
     load_env_file(args.env)
 
-    ctx = Context(
-        adapter.manifest,
-        case_id=args.case_id,
-        legal_basis=args.legal_basis,
-    )
-    envelopes = adapter.collect(ctx)
+    instance = adapter if isinstance(adapter, Adapter) else adapter(args)
+    if not isinstance(instance, Adapter):
+        raise TypeError("adapter factory must return an Adapter instance")
+
+    try:
+        ctx = Context(
+            instance.manifest,
+            case_id=args.case_id,
+            legal_basis=args.legal_basis,
+            egress_mode=args.egress_mode,
+        )
+        envelopes = instance.collect(ctx)
+    except BlockedError as exc:
+        payload = exc.to_dict()
+        payload["adapter"] = payload.get("adapter") or instance.manifest.name
+        json.dump(payload, sys.stderr)
+        sys.stderr.write("\n")
+        return EXIT_BLOCKED
+    except AdapterError as exc:
+        json.dump(
+            {
+                "status": "error",
+                "adapter": instance.manifest.name,
+                "error": f"{type(exc).__name__}: {exc}",
+            },
+            sys.stderr,
+        )
+        sys.stderr.write("\n")
+        return 2
+
+    persisted: list[dict[str, Any]] | None = None
+    if args.persist:
+        try:
+            persisted = persist_envelopes(
+                envelopes,
+                workspace_slug=args.workspace,
+                actor_label=args.actor,
+            )
+        except Exception as exc:  # database unreachable, etc.
+            json.dump(
+                {
+                    "status": "error",
+                    "adapter": instance.manifest.name,
+                    "error": f"persist failed: {type(exc).__name__}: {exc}",
+                },
+                sys.stderr,
+            )
+            sys.stderr.write("\n")
+            return 2
+
     shown = envelopes[: args.limit]
     if args.json:
-        print(json.dumps(shown, indent=2, ensure_ascii=False))
+        out: Any = shown
+        if persisted is not None:
+            out = {"envelopes": shown, "persisted": persisted}
+        print(json.dumps(out, indent=2, ensure_ascii=False))
     else:
-        print(f"{len(envelopes)} observation(s) from {adapter.manifest.name}")
+        print(f"{len(envelopes)} observation(s) from {instance.manifest.name}")
         for env in shown:
-            print(f"  {env['observed_at'] or env['collected_at']}  "
-                  f"[{env['taint']}]  {json.dumps(env['payload'])[:160]}")
+            print(
+                f"  {env['observed_at'] or env['collected_at']}  "
+                f"[{env['taint']}]  {json.dumps(env['payload'])[:160]}"
+            )
+        if persisted is not None:
+            deduped = sum(1 for r in persisted if r.get("deduplicated"))
+            print(
+                f"persisted {len(persisted)} observation(s) "
+                f"({deduped} already present)"
+            )
     return 0
+
+
+def adapter_main(adapter: Adapter, argv: Sequence[str] | None = None) -> int:
+    """Backwards-compatible alias for `run_adapter`."""
+    return run_adapter(adapter, argv)
 
 
 # ---------------------------------------------------------------------------

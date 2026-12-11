@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS dls_mirror (
     is_onion        boolean NOT NULL DEFAULT false,
     status          text NOT NULL DEFAULT 'unknown'
                     CHECK (status IN ('unknown','up','down','captive','seized')),
-    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B')),
+    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B','C')),
     last_checked_at timestamptz,
     last_http_status integer,
     UNIQUE (group_id, url)
@@ -71,8 +71,8 @@ CREATE TABLE IF NOT EXISTS dls_claim (
     post_url        text,
     published_at    timestamptz,
     discovered_at   timestamptz NOT NULL DEFAULT now(),
-    -- A = aggregated feed, B = direct Tor observation. Never C.
-    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B')),
+    -- A = aggregated feed, B = direct Tor observation, C = breach content.
+    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B','C')),
     -- Stable cross-source identity so the same victim is not double-counted.
     dedupe_key      text NOT NULL,
     source          text NOT NULL,
@@ -120,8 +120,8 @@ CREATE TABLE IF NOT EXISTS dls_contact (
     UNIQUE (group_id, kind, handle)
 );
 
--- Keep DLS claims and mirrors structurally incapable of Tier C. The CHECK
--- constraints above are the authoritative guard; this comment documents intent.
+-- DLS claims and mirrors classify taint, they do not gate retention: all three
+-- tiers persist. The CHECK constraints above are the authoritative guard.
 
 DROP TRIGGER IF EXISTS dls_group_touch ON dls_group;
 CREATE TRIGGER dls_group_touch BEFORE UPDATE ON dls_group

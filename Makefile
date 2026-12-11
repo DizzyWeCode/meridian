@@ -142,8 +142,8 @@ psql: ## Open an interactive psql shell
 	$(COMPOSE) exec postgres psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)
 
 .PHONY: migrate
-migrate: ## Apply sql/001..004 (idempotent)
-	@for f in sql/001_core.sql sql/002_dls.sql sql/004_fabric.sql; do \
+migrate: ## Apply sql/001..005 (idempotent)
+	@for f in sql/001_core.sql sql/002_dls.sql sql/004_fabric.sql sql/005_tier_c_storable.sql; do \
 		echo "applying $$f"; \
 		$(PSQL) < "$$f" >/dev/null; \
 	done
@@ -164,12 +164,13 @@ reset-db: ## DESTRUCTIVE: drop and recreate the database, then migrate+seed
 	$(MAKE) seed
 
 .PHONY: db-check
-db-check: ## Assert the taint guard rejects Tier C evidence
+db-check: ## Assert taint=C is stored and unknown taints are rejected
 	@out=$$($(PSQL) < sql/999_negative_test.sql 2>&1 || true); \
-	if echo "$$out" | grep -q 'taint'; then \
-		echo "OK: Tier C evidence rejected by CHECK constraint"; \
+	if echo "$$out" | grep -q 'taint=C accepted' && \
+	   echo "$$out" | grep -q 'taint=Z rejected'; then \
+		echo "OK: taint=C stored by CHECK constraint, unknown taint rejected"; \
 	else \
-		echo "FAIL: Tier C evidence was accepted"; echo "$$out"; exit 1; \
+		echo "FAIL: taint guard did not behave as expected"; echo "$$out"; exit 1; \
 	fi
 
 # ---------------------------------------------------------------------------

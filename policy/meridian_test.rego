@@ -80,20 +80,28 @@ test_unknown_action_denied if {
 
 # --- evidence --------------------------------------------------------------
 
-test_tier_c_store_denied if {
-	not authz.allow with input as merged({
+test_tier_c_store_allowed if {
+	authz.allow with input as merged({
 		"action": "store_evidence",
 		"resource": {"taint": "C", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"size_bytes": 10},
 	})
 }
 
-test_tier_c_store_denied_even_with_approval if {
-	not authz.allow with input as merged({
+test_tier_c_store_allowed_with_approval if {
+	authz.allow with input as merged({
 		"action": "store_evidence",
 		"resource": {"taint": "C", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"size_bytes": 10},
 		"context": {"approval_id": "ap1"},
+	})
+}
+
+test_unknown_taint_store_denied if {
+	not authz.allow with input as merged({
+		"action": "store_evidence",
+		"resource": {"taint": "Z", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"size_bytes": 10},
 	})
 }
 

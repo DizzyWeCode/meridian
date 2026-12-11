@@ -127,7 +127,8 @@ class ObservationEnvelope:
             raise EnvelopeError("adapter_version is required")
         if self.taint not in STORABLE_TAINTS:
             raise EnvelopeError(
-                f"taint {self.taint!r} is not storable (only A/B; C is forbidden)"
+                f"taint {self.taint!r} is not storable (expected one of "
+                f"{'/'.join(STORABLE_TAINTS)})"
             )
         if not _HEX64.match(self.source_hash or ""):
             raise EnvelopeError("source_hash must be a lowercase sha256 hex digest")

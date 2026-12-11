@@ -9,10 +9,12 @@ from __future__ import annotations
 
 from enum import Enum
 
-# Taint is ordered by permissiveness. C may be referenced in policy but is never
-# storable: the fabric and the schema both refuse it.
+# Taint is ordered by permissiveness. All three tiers are storable: C (breach
+# content, including credentials) is retained so that credential findings are
+# kept rather than dropped. The three enforcement layers — this set, the SQL
+# CHECK constraints, and the OPA policy — must be changed together.
 TAINTS = ("A", "B", "C")
-STORABLE_TAINTS = ("A", "B")
+STORABLE_TAINTS = ("A", "B", "C")
 
 # Must match entity.type CHECK in sql/001_core.sql.
 ENTITY_TYPES = (

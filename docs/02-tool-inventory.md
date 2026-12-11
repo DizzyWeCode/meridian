@@ -60,10 +60,12 @@ Search router is a thin `Build` on top of Adopt backends (ripgrep, DuckDB, Meili
 | Breach forum mirrors | — | Glue | Tor, metadata only | B | Group/user/thread *titles* and dates; no attachment fetch. |
 | ID Ransomware | public | Glue | upload/hash lookup API | A | Ransomware identification from a note/sample hash. |
 
-**Enforced refusal (Tier C):** victim data archives, credential dumps, "sample files"
-from leak sites, any `.zip/.7z/.rar/.sql/.csv` payload offered as a victim download.
-Denied in Rego, blocked by the fetcher's content-type/size/extension gate, and
-constrained in SQL.
+**Enforced refusal (fetch-side):** victim data archives, credential dumps, "sample
+files" from leak sites, any `.zip/.7z/.rar/.sql/.csv` payload offered as a victim
+download. Denied in Rego (`payload_extension_forbidden`) and blocked by the
+fetcher's content-type/size/extension gate. The DB no longer refuses `taint='C'`
+— a credential *finding* a tool reports is stored under C — but nothing above is
+ever downloaded to produce one.
 
 ---
 

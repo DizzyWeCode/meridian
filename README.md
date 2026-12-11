@@ -113,16 +113,27 @@ than trusting the operator to remember it.
 |---|---|---|---|
 | **A** | Aggregated public metadata (ransomware.live, ransomlook, ransomwatch) | Yes | normal collection, `taint='A'` |
 | **B** | Tor leak-site *metadata only*: group name, victim claim, dates, sector, country, file-tree *names*, wallet addresses, contact handles | Yes, isolated + approval-gated | `taint='B'`, Tor-only egress, approval record |
-| **C** | Stolen data payloads, victim PII dumps, credentials, CSAM, anything that is the *content* of a breach | **Never ingested** | DB `CHECK`, OPA deny, scanner, quarantine |
+| **C** | Stolen data payloads, victim PII dumps, credentials, CSAM, anything that is the *content* of a breach | Stored, classified `taint='C'` — credential findings are kept, not dropped | DB `CHECK`, OPA `storable_taints`, SDK `_STORABLE`, payload-fetch gate |
 
-Tier C refusal is enforced in three independent places:
+The taint vocabulary is enforced in three independent places, and all three must
+agree (see `packages/core/vocab.py`):
 
-1. **Database:** `CHECK (taint <> 'C')` on `evidence`; `CHECK (taint <> 'C' OR payload IS NULL)` on `observations`.
-2. **Policy:** OPA denies `store_evidence` and `fetch_url` for payload-shaped URLs; denies any C-tainted artifact.
-3. **Adapter SDK:** `ctx.emit()` rejects observations declaring C taint; the Tor fetcher refuses content-type / extension / size patterns that indicate a payload.
+1. **Database:** `CHECK (taint IN ('A','B','C'))` on `evidence`, `observation`,
+   `tool.taint_max`, and the DLS tables. `make db-check` proves `taint='C'` is
+   stored and an unknown taint (`taint='Z'`) is rejected.
+2. **Policy:** OPA denies `store_evidence` for any out-of-vocabulary taint
+   (`taint_not_storable`); `fetch_url` still refuses payload-shaped URLs
+   (`payload_extension_forbidden`).
+3. **Adapter SDK:** `ctx.emit()` rejects out-of-vocabulary taints and anything
+   above the manifest's `taint_max` ceiling; the Tor fetcher refuses
+   content-type / extension / size patterns that indicate a payload.
 
-CSAM is an absolute stop: never store, never copy, never "just check". The protocol is
-to record *that a URL existed*, stop, and follow the reporting runbook
+Storage ≠ collection: Tier C content is not *downloaded*. The fetch gate still
+refuses payload archives, so C enters only when a tool reports it (e.g. a
+credential finding), and it is retained rather than discarded.
+
+CSAM remains a stop-and-report situation: never fetch it, never copy it, record
+*that a URL existed*, stop, and follow the reporting runbook
 (`docs/04-delivery-plan.md § Governance`).
 
 ### 4.1 Anonymity posture (default ON)
@@ -218,7 +229,7 @@ cp .env.example .env            # set POSTGRES_PASSWORD, MERIDIAN_SECRET
 make up                         # postgres + redis + meili, memory-capped
 make migrate                    # apply sql/001..002 (idempotent)
 make seed                       # create workspace + first case
-make db-check                   # prove Tier C evidence is rejected
+make db-check                   # prove taint=C is stored, unknown taints rejected
 make opa-test                   # prove the legal boundary holds
 make tor-up                     # build + start hardened Tor (egress default)
 make anon-check                 # verify the Tor exit + anonymity config

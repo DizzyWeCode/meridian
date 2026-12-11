@@ -75,9 +75,13 @@ def _obs(**over) -> sdk.Observation:
 
 
 class ManifestTests(unittest.TestCase):
-    def test_rejects_tier_c_ceiling(self):
+    def test_accepts_tier_c_ceiling(self):
+        m = _manifest(taint_max="C")
+        self.assertEqual(m.taint_max, "C")
+
+    def test_rejects_unknown_taint_ceiling(self):
         with self.assertRaises(sdk.ManifestError):
-            _manifest(taint_max="C")
+            _manifest(taint_max="Z")
 
     def test_rejects_bad_name(self):
         with self.assertRaises(sdk.ManifestError):
@@ -109,7 +113,12 @@ class EmitTests(unittest.TestCase):
     def setUp(self):
         self.ctx = sdk.Context(_manifest(), egress_mode="tor")
 
-    def test_tier_c_observation_rejected(self):
+    def test_tier_c_observation_accepted(self):
+        # Tier C is storable: credential findings are kept, not dropped.
+        ctx = sdk.Context(_manifest(taint_max="C"), egress_mode="tor")
+        ok = ctx.emit(_obs(taint="C"))
+        self.assertEqual(ok["taint"], "C")
+        # ...but only within its own ceiling.
         with self.assertRaises(sdk.TaintViolation):
             self.ctx.emit(_obs(taint="C"))
 
@@ -371,7 +380,7 @@ class PlayAndRegistryTests(unittest.TestCase):
             self.skipTest("PyYAML not installed")
         reg = yaml.safe_load((ROOT / "packages" / "adapters" / "registry.yaml").read_text())
         for entry in reg["adapters"]:
-            self.assertIn(entry["taint_max"], {"A", "B"})
+            self.assertIn(entry["taint_max"], {"A", "B", "C"})
             self.assertIn(entry["status"], {"ready", "planned", "blocked"})
             self.assertIn(entry["disposition"], {"adopt", "wrap", "glue", "fork", "build"})
 
@@ -424,15 +433,25 @@ class PolicyTests(unittest.TestCase):
         doc.update(over)
         return doc
 
-    def test_tier_c_store_is_denied(self):
+    def test_tier_c_store_allowed(self):
         if not self.opa:
             self.skipTest("OPA not installed")
+        # Tier C (breach content, credentials) is retained, not dropped.
         out = self._eval(self._base(
             "store_evidence",
             resource={"taint": "C", "sha256": "a" * 64, "size_bytes": 3},
         ))
+        self.assertTrue(out["allow"], out)
+
+    def test_unknown_taint_store_denied(self):
+        if not self.opa:
+            self.skipTest("OPA not installed")
+        out = self._eval(self._base(
+            "store_evidence",
+            resource={"taint": "Z", "sha256": "a" * 64, "size_bytes": 3},
+        ))
         self.assertFalse(out["allow"])
-        self.assertIn("tier_c_never_stored", out["deny"])
+        self.assertIn("taint_not_storable", out["deny"])
 
     def test_payload_archive_fetch_denied(self):
         if not self.opa:

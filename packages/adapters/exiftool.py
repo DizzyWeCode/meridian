@@ -1,7 +1,7 @@
 """Tier-A CLI adapter: exiftool metadata extraction.
 
 `exiftool` is invoked as a subprocess over files that are already inside the
-authorized workspace (CAS extracts or acquired A/B evidence). It never touches
+authorized workspace (CAS extracts or acquired evidence). It never touches
 the network and never returns file bytes: only a fixed, allowlisted set of
 metadata fields is normalised.
 

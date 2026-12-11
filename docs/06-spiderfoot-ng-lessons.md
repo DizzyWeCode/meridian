@@ -122,13 +122,13 @@ never as a dedupe key.
 
 There is no field for the URI fetched, the HTTP status, the retrieval time, the
 transform applied, or the legal basis under which collection occurred. There is
-also no notion of Tier C. A module can return `LEAKSITE_CONTENT` or breach
+also no notion of taint at all. A module can return `LEAKSITE_CONTENT` or breach
 material with the same standing as a DNS record.
 
-MERIDIAN's envelope is the opposite: `source_uri`, `source_hash`, `taint` (A/B
-only), `case_id`, `collected_at`, 256 KB payload cap, CAS for bytes. The adapter
-must be a **lossy, policy-filtered projector** from SpiderFoot events into that
-envelope — not a pass-through.
+MERIDIAN's envelope is the opposite: `source_uri`, `source_hash`, `taint`
+(`A`/`B`/`C` — the vocabulary is closed), `case_id`, `collected_at`, 256 KB
+payload cap, CAS for bytes. The adapter must be a **lossy, policy-filtered
+projector** from SpiderFoot events into that envelope — not a pass-through.
 
 ### 2.3 Egress is optional, and DNS bypasses it entirely
 
@@ -218,7 +218,7 @@ Manifest(
     max_bytes=8 * 1024 * 1024,
     params={
         "module_allowlist": [...],   # explicit, tier-scoped
-        "event_denylist": [...],     # Tier C and raw-payload types
+        "event_denylist": [...],     # raw-payload / high-risk types, see §7
         "max_threads": 4,
         "scan_timeout_s": 900,
     },
@@ -279,11 +279,12 @@ Options:
 | `EMAILADDR_COMPROMISED`, `PHONE_NUMBER_COMPROMISED` | `email` / `phone` | `mentioned_in` | catalog evidence only; no credentials |
 | `LEAKSITE_URL` | `other` | `mentioned_in` | metadata; fetch is a separate Tier B step |
 | `VULNERABILITY_*`, `TCP_PORT_OPEN*` | `other` | `mentioned_in` | retain as technical findings, not entities |
-| **`LEAKSITE_CONTENT`, `LEAKED_CREDENTIALS`, `PASSWORD_COMPROMISED`, `CREDIT_CARD_NUMBER`, `SSN`** | **deny** | — | Tier C. Drop before envelope construction and count the drop. |
+| **`LEAKSITE_CONTENT`, `LEAKED_CREDENTIALS`, `PASSWORD_COMPROMISED`, `CREDIT_CARD_NUMBER`, `SSN`** | **deny** | — | Adapter-level policy, not a schema rule: the schema stores `taint='C'`, but a scan run must not become a bulk-PII importer. Drop before envelope construction and count the drop; record the *finding* (count, source, type) instead. |
 
 The denylist is not exhaustive; it is the minimum. Freeze the installed event
 type list at adapter build time, review every type that can contain payloads, and
-add a contract test that a `LEAKSITE_CONTENT` fixture is rejected.
+add a contract test that a `LEAKSITE_CONTENT` fixture is dropped by the adapter's
+denylist (the schema itself would accept it under `taint='C'`).
 
 ### 4.5 Envelope construction
 

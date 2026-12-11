@@ -7,7 +7,7 @@ which enforces the same rules the policy engine enforces — defence in depth.
 Design constraints:
   * standard library only (no requests) so the SDK runs anywhere Python does;
   * the manifest is the contract, not documentation;
-  * Tier C is rejected here as well as in SQL and OPA;
+  * the taint vocabulary is enforced here, in SQL, and in OPA together;
   * deterministic, hashable output so re-runs are idempotent.
 
 A minimal adapter:
@@ -56,7 +56,11 @@ from typing import Any, Iterable, Iterator, Mapping, Sequence
 
 SCHEMA_VERSION = "observation/1"
 TAINT_RANK = {"A": 0, "B": 1, "C": 2}
-_STORABLE = {"A", "B"}
+# Tiers that may be emitted and persisted. C (breach content, credentials
+# included) is retained deliberately; keep in sync with STORABLE_TAINTS in
+# packages/core/vocab.py, the CHECK constraints in sql/, and storable_taints
+# in policy/meridian.rego.
+_STORABLE = {"A", "B", "C"}
 
 # Exit code used when an adapter cannot run because an external tool is absent.
 # The run is a structured `blocked` result, not a crash; callers can branch on it.
@@ -163,7 +167,9 @@ class Manifest:
         if self.kind not in {"http_api", "cli", "browser", "local", "service"}:
             raise ManifestError(f"{self.name}: bad kind {self.kind!r}")
         if self.taint_max not in _STORABLE:
-            raise ManifestError(f"{self.name}: taint_max must be A or B (C is never allowed)")
+            raise ManifestError(
+                f"{self.name}: taint_max must be one of {'/'.join(sorted(_STORABLE))}"
+            )
         if self.rate_limit_rps <= 0:
             raise ManifestError(f"{self.name}: rate_limit_rps must be > 0")
         if self.max_bytes <= 0:
@@ -555,9 +561,12 @@ class Context:
                 "Set MERIDIAN_ALLOW_CLEARNET=1 only after deliberately accepting "
                 "that loss of anonymity."
             )
-        if manifest.taint_max == "B" and self.egress_mode != "tor":
+        # Sensitive tiers (B, C) must not de-anonymise the operator: they egress
+        # through Tor only, whatever EGRESS_MODE says.
+        if manifest.taint_max in {"B", "C"} and self.egress_mode != "tor":
             raise EgressError(
-                f"{manifest.name}: Tier-B adapter requires EGRESS_MODE=tor"
+                f"{manifest.name}: Tier-{manifest.taint_max} adapter requires "
+                f"EGRESS_MODE=tor"
             )
 
     # -- helpers -----------------------------------------------------------
@@ -752,7 +761,10 @@ class Context:
         if obs.schema_version != SCHEMA_VERSION:
             raise AdapterError(f"bad schema_version {obs.schema_version!r}")
         if obs.taint not in _STORABLE:
-            raise TaintViolation("Tier C observations can never be emitted")
+            raise TaintViolation(
+                f"taint {obs.taint!r} is not storable "
+                f"(expected one of {'/'.join(sorted(_STORABLE))})"
+            )
         if TAINT_RANK[obs.taint] > TAINT_RANK[self.manifest.taint_max]:
             raise TaintViolation(
                 f"{self.manifest.name}: emitted {obs.taint} above ceiling "
@@ -775,7 +787,7 @@ class Context:
         return tempfile.TemporaryDirectory(prefix=f"meridian-{prefix or self.manifest.name}-")
 
     def store_blob(self, data: bytes, *, mime: str, name: str | None = None) -> Path:
-        """Only reachable for A/B data; content gate already ran on fetch."""
+        """Bytes land in CAS; the content gate already ran on fetch."""
         digest = sha256_bytes(data)
         target = self.cas_dir / digest[:2] / digest[2:4] / digest
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -1015,13 +1027,22 @@ def adapter_main(adapter: Adapter, argv: Sequence[str] | None = None) -> int:
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
+    # Tier C is storable, but only within its own ceiling: a Tier-C-capable
+    # manifest accepts C, an A-ceiling manifest still refuses to emit it.
+    m_c = Manifest(name="selftest_c", version="0.1.0", kind="http_api",
+                   taint_max="C")
+    ctx_c = Context(m_c)
+    ok_c = ctx_c.emit(Observation(adapter="selftest_c", adapter_version="0.1.0",
+                                  source_uri="x", source_hash="a" * 64,
+                                  taint="C", payload={"kept": True}))
+    assert ok_c["taint"] == "C"
     m = Manifest(name="selftest", version="0.1.0", kind="http_api", taint_max="A")
     ctx = Context(m)
     try:
         ctx.emit(Observation(adapter="selftest", adapter_version="0.1.0",
-                             source_uri="x", source_hash="a" * 64,
+                             source_uri="x", source_hash="c" * 64,
                              taint="C", payload={}))
-        raise SystemExit("FAIL: Tier C was accepted")
+        raise SystemExit("FAIL: Tier C emitted above an A ceiling")
     except TaintViolation:
         pass
     bucket = TokenBucket(rate=100.0)

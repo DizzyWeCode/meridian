@@ -1,16 +1,19 @@
--- MERIDIAN 999 — negative test: the schema must reject Tier C evidence
+-- MERIDIAN 999 — negative test: the taint vocabulary is closed, and C is kept
 --
 -- Run with:  make db-check
--- This file is not a migration. It asserts an invariant and exits non-zero if the
--- invariant is broken, which makes it usable directly in CI.
+-- This file is not a migration. It asserts invariants and exits non-zero if one
+-- is broken, which makes it usable directly in CI.
 --
--- Expectation: inserting evidence with taint='C' raises check_violation, which we
--- catch and report as OK. If the insert *succeeds*, we raise an uncaught exception
--- so psql (with ON_ERROR_STOP=1) fails the make target.
+-- Expectation:
+--   * taint='C' is ACCEPTED — credential findings are retained, not dropped;
+--   * taint='Z' is REJECTED — the vocabulary is still closed.
+-- If either insert misbehaves we raise an uncaught exception, so psql (with
+-- ON_ERROR_STOP=1) fails the make target.
 
 DO $$
 DECLARE
     ws uuid;
+    c_id uuid;
 BEGIN
     SELECT id INTO ws FROM workspace ORDER BY created_at LIMIT 1;
 
@@ -28,15 +31,19 @@ BEGIN
             1,
             'C',
             'cas/cc/cc/' || repeat('c', 64)
-        );
-        -- If we reach here the CHECK constraint is missing or was weakened.
-        RAISE EXCEPTION 'FAIL: evidence with taint=C was accepted';
+        )
+        RETURNING id INTO c_id;
+        -- If we reach here the CHECK constraint is missing or was narrowed.
     EXCEPTION
         WHEN check_violation THEN
-            RAISE NOTICE 'OK: taint=C rejected by CHECK constraint';
+            RAISE EXCEPTION
+                'FAIL: evidence with taint=C was rejected; credential findings would be dropped';
     END;
 
-    -- Belt and braces: an out-of-vocabulary taint must also be rejected.
+    DELETE FROM evidence WHERE id = c_id;
+    RAISE NOTICE 'OK: taint=C accepted by CHECK constraint';
+
+    -- Belt and braces: an out-of-vocabulary taint must still be rejected.
     BEGIN
         INSERT INTO evidence (
             workspace_id, sha256, size_bytes, taint, storage_path

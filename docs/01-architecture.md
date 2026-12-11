@@ -58,7 +58,7 @@ the same object. This is the single most important design decision in the system
   "observed_at": "2026-12-09T00:00:00Z", // when the fact was true (bitemporal)
   "recorded_at": "2026-12-09T10:14:03Z", // when we learned it
 
-  "taint": "A",                          // A | B | C  (C is rejected at emit)
+  "taint": "A",                          // A | B | C  (all three storable)
   "confidence": 0.9,                     // 0..1, adapter-declared + policy-adjusted
   "legal_basis": "public_api_tos",       // controlled vocabulary, see §9
 
@@ -85,7 +85,8 @@ Rules:
 - `response_hash` is mandatory for any network-derived observation. If you can't hash it, you can't cite it.
 - `payload` is capped at 256 KB. Big artifacts go to the evidence CAS and are referenced.
 - `taint` is validated against the adapter's declared maximum taint. An adapter may
-  never emit *more* permissive than its manifest allows. Tier C is rejected outright.
+  never emit *more* permissive than its manifest allows. A taint outside `A|B|C` is
+  rejected outright; `C` is storable but only at a `taint_max: C` ceiling.
 - `entities[].key` is a *raw* key. Canonicalization happens in the fabric, not the adapter.
 
 ### Why this shape
@@ -316,7 +317,7 @@ Decision input:
 }
 ```
 
-Decision output: `{ "allow": false, "reasons": ["tier_c_forbidden"], "obligations": ["log","notify"] }`.
+Decision output: `{ "allow": false, "reasons": ["payload_extension_forbidden"], "obligations": ["log","notify"] }`.
 
 The API calls policy **before** every consequential action. There is no "trusted path"
 that skips it. If OPA is down, the default is deny (fail-closed).
@@ -427,9 +428,8 @@ saved_view(id, workspace_id, user_id, name, spec jsonb)
 
 Constraints that matter (full DDL in `sql/001_core.sql`):
 
-- `CHECK (taint IN ('A','B','C'))`
-- `CHECK (taint <> 'C')` on `evidence`
-- `CHECK (taint <> 'C' OR payload IS NULL)` on `observation`
+- `CHECK (taint IN ('A','B','C'))` on `evidence`, `observation`, and `tool.taint_max`
+  — the vocabulary is closed; C (breach content) is classified and retained, not dropped
 - `UNIQUE (scheme, value_norm)` on `entity_key`
 - `UNIQUE (adapter, source_hash)` on `observation` → idempotent re-runs
 - `UNIQUE (play_name, idempotency_key)` on `run`
@@ -443,7 +443,7 @@ Constraints that matter (full DDL in `sql/001_core.sql`):
 `public_api_tos`, `public_web_tos`, `client_authorization`, `court_order`,
 `subject_consent`, `legitimate_interest_assessment`, `internal_authorized_test`.
 
-**`taint`**: `A` public aggregate · `B` isolated sensitive metadata · `C` contraband.
+**`taint`**: `A` public aggregate · `B` isolated sensitive metadata · `C` breach content (credentials, PII dumps) — stored under `taint='C'`, never fetched as a payload.
 
 **`confidence`** bands (Bazzell-derived lexicon, applied consistently in reports):
 `0.95–1.00 confirmed` · `0.80–0.94 probable` · `0.60–0.79 possible` · `0.40–0.59 unconfirmed` · `<0.40 lead only`.

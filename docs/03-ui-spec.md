@@ -14,8 +14,8 @@ Tailwind + TanStack Query + Zustand + `cmdk` + Cytoscape.js + Recharts.
    compact row heights (32–36 px), tabular numerals, monospace for identifiers.
 2. **Provenance is always one click away.** Every fact chip, row, and graph node can open
    its source observation. No orphan data on screen.
-3. **Taint is visible.** A/B badges on every artifact; Tier C never appears, only a
-   "blocked" audit entry.
+3. **Taint is visible.** A/B/C badges on every artifact; C-tainted rows are marked
+   distinctly so breach content is never mistaken for metadata.
 4. **Keyboard-first.** Global ⌘K; `g d` dashboard, `g c` cases, `g l` graph, `g w` DLS
    watch, `g e` evidence, `g a` approvals, `?` shortcut sheet.
 5. **Dark by default, light optional.** Near-black `#0b0d10` canvas, one accent
@@ -181,7 +181,7 @@ Dense table, the workhorse:
 |---|---|---|---|---|---|---|---|---|
 
 - Filters: date range, group, sector, country, status (`listed`, `countdown`,
-  `published`, `removed`, `denied`), taint (A/B), watch-rule match.
+  `published`, `removed`, `denied`), taint (A/B/C), watch-rule match.
 - Row expand: full metadata, file-tree **names only** (never contents), wallets,
   contact handles, mirrors, first/last seen, source hashes, "attach to case".
 - Bulk: tag, add to case, export CSV, create alert rule from selection.

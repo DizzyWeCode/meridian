@@ -1,6 +1,6 @@
 """Tier-A CLI adapter: ripgrep search over local, already-authorized data.
 
-`rg` runs only over paths the caller passes in (CAS extracts, acquired A/B
+`rg` runs only over paths the caller passes in (CAS extracts, acquired
 evidence, extracted text). It never touches the network. Only line metadata and a
 bounded snippet are emitted: a search hit is a pointer, never a file copy.
 

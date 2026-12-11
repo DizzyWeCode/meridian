@@ -95,9 +95,14 @@ class NormalizerTests(unittest.TestCase):
 
 
 class ModelTests(unittest.TestCase):
-    def test_rejects_tier_c(self):
+    def test_accepts_tier_c(self):
+        # Tier C is storable: credential findings are kept, not dropped.
+        env = _envelope(taint="C")
+        self.assertEqual(env.taint, "C")
+
+    def test_rejects_unknown_taint(self):
         with self.assertRaises(EnvelopeError):
-            _envelope(taint="C")
+            _envelope(taint="Z")
 
     def test_rejects_non_sha256_source_hash(self):
         with self.assertRaises(EnvelopeError):

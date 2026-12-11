@@ -231,7 +231,6 @@ class EnvelopeContractTests(unittest.TestCase):
             with self.subTest(adapter=module.MANIFEST.name):
                 self.assertEqual(module.MANIFEST.taint_max, "A")
                 self.assertIn(module.MANIFEST.kind, {"http_api", "cli", "service"})
-                self.assertNotIn("C", {module.MANIFEST.taint_max})
 
     def test_taint_ceiling_blocks_b_and_c(self):
         for module in NEW_ADAPTERS:

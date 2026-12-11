@@ -3,7 +3,7 @@
 -- Every statement is idempotent so re-running is safe during development.
 --
 -- Invariants enforced here, not in application code:
---   * taint is a closed vocabulary A|B|C; evidence can never be C
+--   * taint is a closed vocabulary A|B|C; all three are storable (see 005)
 --   * every artifact carries provenance (observation FK / source hash)
 --   * audit_log is append-only and hash-chained
 --   * edges are bitemporal (valid_from/valid_to + recorded_at)
@@ -90,7 +90,7 @@ CREATE TABLE IF NOT EXISTS entity (
                     CHECK (confidence >= 0 AND confidence <= 1),
     risk            text NOT NULL DEFAULT 'unknown'
                     CHECK (risk IN ('unknown','low','medium','high','critical')),
-    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B')),
+    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B','C')),
     summary_md      text,
     merged_into     uuid REFERENCES entity(id),
     created_at      timestamptz NOT NULL DEFAULT now(),
@@ -139,7 +139,7 @@ CREATE TABLE IF NOT EXISTS entity_edge (
     object_id       uuid NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
     confidence      numeric(4,3) NOT NULL DEFAULT 0.500
                     CHECK (confidence >= 0 AND confidence <= 1),
-    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B')),
+    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B','C')),
     observation_id  uuid,
     valid_from      timestamptz,
     valid_to        timestamptz,
@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS observation (
     source_hash     text NOT NULL,               -- sha256 of raw payload
     collected_at    timestamptz NOT NULL DEFAULT now(),
     observed_at     timestamptz,
-    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B')),
+    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B','C')),
     legal_basis     text,
     payload         jsonb NOT NULL,
     raw_evidence_id uuid,                        -- FK added after evidence exists
@@ -192,8 +192,9 @@ CREATE TABLE IF NOT EXISTS evidence (
     mime            text,
     original_name   text,
     origin_uri      text,
-    -- The legal boundary is structural: Tier C can never be persisted here.
-    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B')),
+    -- Taint is a classification, not a retention gate: all three tiers persist
+    -- so credential findings are kept rather than dropped.
+    taint           char(1) NOT NULL DEFAULT 'A' CHECK (taint IN ('A','B','C')),
     storage_path    text NOT NULL,
     verified_at     timestamptz,
     custody_count   integer NOT NULL DEFAULT 0,
@@ -232,7 +233,7 @@ CREATE TABLE IF NOT EXISTS tool (
                     CHECK (kind IN ('http_api','cli','browser','local','service')),
     version         text,
     manifest        jsonb NOT NULL,
-    taint_max       char(1) NOT NULL DEFAULT 'A' CHECK (taint_max IN ('A','B')),
+    taint_max       char(1) NOT NULL DEFAULT 'A' CHECK (taint_max IN ('A','B','C')),
     enabled         boolean NOT NULL DEFAULT true,
     health          text NOT NULL DEFAULT 'unknown'
                     CHECK (health IN ('unknown','ok','degraded','blocked','missing')),

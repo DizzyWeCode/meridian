@@ -73,7 +73,7 @@ adapters:
     license: "Perl Artistic / GPL (tool used as subprocess)"
     requires: [exiftool]
     disposition: adopt
-    notes: "Metadata extraction from acquired A/B evidence; invoked as subprocess."
+    notes: "Metadata extraction from acquired evidence; invoked as subprocess."
 
   - name: ripgrep
     module: ripgrep
@@ -158,9 +158,11 @@ adapters:
     disposition: wrap
     notes: >
       Governed wrapper around a local SpiderFoot instance, not a fork or vendored
-      module. Per-module allowlist; Tier C event types (e.g. LEAKSITE_CONTENT,
-      LEAKED_CREDENTIALS) refused before envelope construction and counted as
-      drops. Emits B observations, so it requires EGRESS_MODE=tor and a Tor-only
+      module. Per-module allowlist; raw-payload / high-risk event types (e.g.
+      LEAKSITE_CONTENT, LEAKED_CREDENTIALS) are dropped by the adapter's denylist
+      before envelope construction and counted as drops — an adapter-level policy,
+      not a schema rule, since the schema stores taint C. Emits B observations, so
+      it requires EGRESS_MODE=tor and a Tor-only
       network jail with no host DNS. No web UI exposure, no upstream event hash,
       and correlation output is never promoted to findings. See
       docs/06-spiderfoot-ng-lessons.md.

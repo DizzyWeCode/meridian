@@ -16,7 +16,7 @@
 #   "actor":    {"id": "...", "role": "owner|analyst|reviewer|readonly"},
 #   "resource": {"taint": "A|B|C", "url": "...", "sha256": "...", "size_bytes": n,
 #                "classification": "...", "spend_usd": n, "host": "..."},
-#   "tool":     {"name": "...", "taint_max": "A|B"},
+#   "tool":     {"name": "...", "taint_max": "A|B|C"},
 #   "case":     {"id": "...", "auth_reference": "...", "classification": "...",
 #                "authorized_targets": ["..."]},
 #   "context":  {"approval_id": "...", "egress_mode": "direct|tor",
@@ -43,8 +43,9 @@ known_actions := {
 
 valid_taints := {"A", "B", "C"}
 
-# Tiers that may be persisted at all. C is policy-denied and schema-denied.
-storable_taints := {"A", "B"}
+# Tiers that may be persisted. All three are storable: C (breach content,
+# credentials included) is retained so credential findings are kept.
+storable_taints := {"A", "B", "C"}
 
 export_roles := {"owner", "reviewer"}
 
@@ -124,12 +125,7 @@ deny contains "response_too_large" if {
 
 # --- store_evidence --------------------------------------------------------
 
-deny contains "tier_c_never_stored" if {
-	input.action == "store_evidence"
-	input.resource.taint == "C"
-}
-
-deny contains "tier_c_never_stored" if {
+deny contains "taint_not_storable" if {
 	input.action == "store_evidence"
 	not storable_taints[input.resource.taint]
 }

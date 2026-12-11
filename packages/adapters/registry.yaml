@@ -27,7 +27,7 @@ adapters:
 
   - name: ransomwatch
     module: ransomwatch
-    status: planned
+    status: ready
     phase: 2
     tier: A
     taint_max: A
@@ -39,7 +39,7 @@ adapters:
 
   - name: ransomlook
     module: ransomlook
-    status: planned
+    status: ready
     phase: 2
     tier: A
     taint_max: A
@@ -65,7 +65,7 @@ adapters:
 
   - name: exiftool
     module: exiftool
-    status: planned
+    status: ready
     phase: 2
     tier: A
     taint_max: A
@@ -77,7 +77,7 @@ adapters:
 
   - name: ripgrep
     module: ripgrep
-    status: planned
+    status: ready
     phase: 2
     tier: A
     taint_max: A
@@ -89,7 +89,7 @@ adapters:
 
   - name: subfinder
     module: subfinder
-    status: planned
+    status: ready
     phase: 2
     tier: A
     taint_max: A
@@ -101,7 +101,7 @@ adapters:
 
   - name: httpx
     module: httpx_probe
-    status: planned
+    status: ready
     phase: 2
     tier: A
     taint_max: A
@@ -113,7 +113,7 @@ adapters:
 
   - name: sherlock
     module: sherlock
-    status: planned
+    status: ready
     phase: 2
     tier: A
     taint_max: A
@@ -125,7 +125,7 @@ adapters:
 
   - name: holehe
     module: holehe
-    status: planned
+    status: ready
     phase: 2
     tier: A
     taint_max: A
@@ -137,14 +137,33 @@ adapters:
 
   - name: archivebox
     module: archivebox
-    status: planned
+    status: ready
     phase: 2
     tier: A
     taint_max: A
     kind: service
     license: MIT
+    requires: [archivebox]
     disposition: adopt
     notes: "On-demand capture. Started only when needed; 512 MB cap."
+
+  - name: spiderfoot
+    module: spiderfoot
+    status: planned
+    phase: 5
+    tier: B
+    taint_max: B
+    kind: service
+    license: MIT
+    disposition: wrap
+    notes: >
+      Governed wrapper around a local SpiderFoot instance, not a fork or vendored
+      module. Per-module allowlist; Tier C event types (e.g. LEAKSITE_CONTENT,
+      LEAKED_CREDENTIALS) refused before envelope construction and counted as
+      drops. Emits B observations, so it requires EGRESS_MODE=tor and a Tor-only
+      network jail with no host DNS. No web UI exposure, no upstream event hash,
+      and correlation output is never promoted to findings. See
+      docs/06-spiderfoot-ng-lessons.md.
 
   - name: shodan
     module: shodan

@@ -120,11 +120,17 @@ Deliverables:
 - Egress governor with per-host buckets + kill switch.
 
 Acceptance:
-- [ ] Each adapter emits valid `observation/1` and passes schema validation.
-- [ ] An adapter declaring `taint_max: A` cannot emit B/C (raises, run fails).
-- [ ] Re-running `ransomwatch` backfill is idempotent.
-- [ ] Kill switch blocks the next request within 1 s.
-- [ ] Missing CLI binary produces a clear `blocked` step, not a crash.
+- [x] Each adapter emits valid `observation/1` and passes schema validation.
+  (`tests/test_adapters_contract.py` validates every envelope through `ObservationEnvelope`.)
+- [x] An adapter declaring `taint_max: A` cannot emit B/C (raises, run fails).
+  (Contract test asserts `TaintViolation` for B and C; `Context.emit` is the single gate.)
+- [x] Re-running `ransomwatch` backfill is idempotent.
+  (`test_fabric_integration.py::test_ransomwatch_backfill_is_idempotent` replays the recorded
+  batch twice and asserts the second ingest is fully deduplicated.)
+- [x] Kill switch blocks the next request within 1 s.
+  (Contract test engages `MERIDIAN_EGRESS_KILLSWITCH` and times the next `request()`.)
+- [x] Missing CLI binary produces a clear `blocked` step, not a crash.
+  (`require_binaries` raises `BlockedError`; `run_adapter` exits 3 with structured JSON on stderr.)
 
 ### Phase 3 — Console shell (3 weeks)
 

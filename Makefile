@@ -222,6 +222,45 @@ demo-adapter: ## Run the reference Tier-A adapter through Tor (needs tor-up)
 demo-adapter-json: ## Print reference adapter envelopes as JSON (needs tor-up)
 	cd packages/adapters && $(PYTHON) ransomware_live.py --limit 2 --json
 
+# Phase 2 adapters. Each demo prints the first few normalised observations;
+# append `--json` to see the full envelopes. Network adapters need `make tor-up`.
+.PHONY: demo-adapter-ransomwatch demo-adapter-ransomlook
+demo-adapter-ransomwatch: ## Demo: ransomwatch community claims (needs tor-up)
+	cd packages/adapters && $(PYTHON) ransomwatch.py --limit 5
+
+demo-adapter-ransomlook: ## Demo: ransomlook recent claims (needs tor-up)
+	cd packages/adapters && $(PYTHON) ransomlook.py --limit 5
+
+.PHONY: demo-adapter-exiftool demo-adapter-ripgrep
+demo-adapter-exiftool: ## Demo: exiftool metadata (FILE=path/to/evidence)
+	@test -n "$${FILE:-}" || { echo "usage: make demo-adapter-exiftool FILE=path"; exit 1; }
+	cd packages/adapters && $(PYTHON) exiftool.py "$${FILE}"
+
+demo-adapter-ripgrep: ## Demo: ripgrep search (PATTERN=foo TARGETS=path ...)
+	@test -n "$${PATTERN:-}" -a -n "$${TARGETS:-}" || { echo "usage: make demo-adapter-ripgrep PATTERN=foo TARGETS=path"; exit 1; }
+	cd packages/adapters && $(PYTHON) ripgrep.py "$${PATTERN}" $${TARGETS}
+
+.PHONY: demo-adapter-subfinder demo-adapter-httpx
+demo-adapter-subfinder: ## Demo: subfinder enumeration (DOMAIN=example.org; needs tor-up)
+	@test -n "$${DOMAIN:-}" || { echo "usage: make demo-adapter-subfinder DOMAIN=example.org"; exit 1; }
+	cd packages/adapters && $(PYTHON) subfinder.py "$${DOMAIN}"
+
+demo-adapter-httpx: ## Demo: httpx probe (URLS="https://a https://b"; needs tor-up)
+	@test -n "$${URLS:-}" || { echo "usage: make demo-adapter-httpx URLS='https://example.org'"; exit 1; }
+	cd packages/adapters && $(PYTHON) httpx_probe.py $${URLS}
+
+.PHONY: demo-adapter-sherlock demo-adapter-holehe demo-adapter-archivebox
+demo-adapter-sherlock: ## Demo: sherlock username lookup (USERNAME=alice; needs tor-up)
+	@test -n "$${USERNAME:-}" || { echo "usage: make demo-adapter-sherlock USERNAME=alice"; exit 1; }
+	cd packages/adapters && $(PYTHON) sherlock.py "$${USERNAME}"
+
+demo-adapter-holehe: ## Demo: holehe email checks (EMAIL=user@example.org; needs tor-up)
+	@test -n "$${EMAIL:-}" || { echo "usage: make demo-adapter-holehe EMAIL=user@example.org"; exit 1; }
+	cd packages/adapters && $(PYTHON) holehe.py "$${EMAIL}"
+
+demo-adapter-archivebox: ## Demo: archivebox index capture (URLS optional; needs archivebox-up)
+	cd packages/adapters && $(PYTHON) archivebox.py $${URLS:-}
+
 .PHONY: adapter-selftest
 adapter-selftest: ## Run the adapter SDK self-test
 	cd packages/adapters && $(PYTHON) base.py

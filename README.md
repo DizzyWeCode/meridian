@@ -168,6 +168,7 @@ meridian/
 │   ├── 03-ui-spec.md              ← screen-by-screen ARTEX-style console
 │   ├── 04-delivery-plan.md        ← phases, acceptance criteria, testing, ops, governance
 │   ├── 05-anonymity.md            ← threat model, enforced guarantees, residual risk
+│   ├── 06-spiderfoot-ng-lessons.md ← adopt/refuse decisions for the SpiderFoot service
 │   └── runbooks/
 │       └── suspected-host-compromise.md  ← preserve → contain → rotate → rebuild → restore
 ├── infra/
@@ -270,3 +271,4 @@ sit beside the repository — losing it loses every snapshot.
 3. `docs/03-ui-spec.md` — the console, screen by screen.
 4. `docs/04-delivery-plan.md` — the phased plan, tests, ops, and legal gates.
 5. `docs/05-anonymity.md` — threat model, enforced guarantees, and residual risk.
+6. `docs/06-spiderfoot-ng-lessons.md` — what to adopt from SpiderFoot, what to refuse, and how the adapter is bounded.

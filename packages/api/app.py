@@ -164,19 +164,6 @@ def case_observations(ref: str, conn=Depends(get_conn),
 
 # -- entities ---------------------------------------------------------------
 
-@app.get("/v1/entities/{kind}/{value:path}")
-def entity(kind: str, value: str, conn=Depends(get_conn)) -> dict[str, Any]:
-    try:
-        found = queries.get_entity(conn, kind, value)
-    except (NormalizationError, ValueError) as exc:
-        conn.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    conn.commit()
-    if found is None:
-        raise HTTPException(status_code=404, detail="entity not found")
-    return queries.to_jsonable(found)
-
-
 @app.get("/v1/entities/{kind}/{value:path}/observations")
 def entity_observations(kind: str, value: str, conn=Depends(get_conn),
                         limit: int = Query(100, ge=1, le=1000)) -> dict[str, Any]:
@@ -211,6 +198,22 @@ def entity_neighbors(kind: str, value: str, conn=Depends(get_conn),
     return queries.to_jsonable(
         {"entity_id": found["id"], "items": rows, "count": len(rows)}
     )
+
+
+# NOTE: the single-entity catch-all is registered LAST. Its `{value:path}`
+# converter matches slashes, so it would otherwise swallow the `/observations`
+# and `/neighbors` suffixes above and those routes would never match.
+@app.get("/v1/entities/{kind}/{value:path}")
+def entity(kind: str, value: str, conn=Depends(get_conn)) -> dict[str, Any]:
+    try:
+        found = queries.get_entity(conn, kind, value)
+    except (NormalizationError, ValueError) as exc:
+        conn.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    conn.commit()
+    if found is None:
+        raise HTTPException(status_code=404, detail="entity not found")
+    return queries.to_jsonable(found)
 
 
 # -- observations -----------------------------------------------------------

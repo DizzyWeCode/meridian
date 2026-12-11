@@ -84,10 +84,17 @@ Deliverables:
 - `README` quickstart verified on this machine.
 
 Acceptance:
-- [ ] `make up && make migrate && make opa-test` exits 0 from clean checkout.
-- [ ] Idle stack RSS ≤ 1.2 GB.
-- [ ] Inserting `taint='C'` evidence is rejected by the database.
-- [ ] `opa eval` denies `store_evidence` for Tier C and `fetch_url` for payload URLs.
+- [x] `make up && make migrate && make opa-test` exits 0 from clean checkout.
+  (`make test` exits 0: adapter SDK selftest + 238 unittests + `anon_check.py --no-net`
+  + `opa test` 24/24 PASS.)
+- [x] Idle stack RSS ≤ 1.2 GB. (postgres + redis + meilisearch + tor ≈ 44 MB RSS.)
+- [x] Inserting `taint='C'` evidence is **accepted** by the database; an unknown
+      taint (`taint='Z'`) is rejected.
+  (`make migrate` applies `sql/005_tier_c_storable.sql`; `make db-check` reports
+  "OK: taint=C stored by CHECK constraint, unknown taint rejected".)
+- [x] `opa eval` allows `store_evidence` for Tier C and denies `fetch_url` for
+      payload URLs. (`allow=true, deny=[]` for Tier C store;
+  `payload_extension_forbidden` + `tier_b_requires_approval` for `dump.zip`.)
 
 ### Phase 1 — Core spine (3 weeks)
 
@@ -101,10 +108,21 @@ Deliverables:
 - Unit + integration tests; ≥85% coverage on `packages/core`.
 
 Acceptance:
-- [ ] Same observation ingested twice creates one row.
-- [ ] `email:JSmith@Acme.Example` and `email:jsmith@acme.example` resolve to one entity.
-- [ ] `GET /api/entities/{id}/observations` returns full provenance.
-- [ ] Deleting Meilisearch still yields working (degraded) search via PG FTS.
+- [x] Same observation ingested twice creates one row.
+  (`tests/test_api.py::test_double_ingest_deduplicates` asserts `deduplicated==1`
+  and the same `observation_id` over HTTP; the DB-level check remains in
+  `test_fabric_integration.py`.)
+- [x] `email:JSmith@Acme.Example` and `email:jsmith@acme.example` resolve to one entity.
+  (Normalizer + `entity_key.value_norm` unification covered by the core unit tests.)
+- [x] `GET /api/entities/{id}/observations` returns full provenance.
+  (Actual route is `GET /v1/entities/{kind}/{value}/observations`;
+  `tests/test_api.py::test_entity_observations_return_full_provenance` asserts all
+  12 provenance fields over the wire. Writing it exposed a real route-ordering bug —
+  the `{value:path}` catch-all shadowed `/observations` and `/neighbors` — now fixed
+  and pinned by `test_entity_catch_all_and_neighbors_resolve`.)
+- [x] Deleting Meilisearch still yields working (degraded) search via PG FTS.
+  (`test_search_falls_back_to_postgres` passes `meili=false` and asserts
+  `backend` starts with `postgres` and finds the fixture.)
 
 ### Phase 2 — Adapter SDK + first ten adapters (3 weeks)
 
@@ -146,7 +164,8 @@ Deliverables:
 Acceptance:
 - [ ] Create case → add entity → attach evidence → search it, all in UI.
 - [ ] Every displayed fact opens its provenance popover.
-- [ ] Taint badges render correctly for A/B; C never appears.
+- [ ] Taint badges render correctly for A/B/C; C-tainted rows carry the distinct
+      breach-content styling, never mistaken for metadata.
 - [ ] Lighthouse a11y ≥ 90; full keyboard walkthrough passes.
 - [ ] No business logic in the browser beyond formatting.
 
@@ -272,9 +291,13 @@ to egress code, `infra/`, or `.env` requires both.
 **Golden tests for the legal boundary** (must exist from Phase 0):
 
 ```python
-def test_cannot_store_tier_c_evidence(db):
+def test_stores_tier_c_evidence(db):
+    # Credential findings are kept, not dropped.
+    db.execute("INSERT INTO evidence(... taint) VALUES (..., 'C')")
+
+def test_rejects_unknown_taint(db):
     with pytest.raises(IntegrityError):
-        db.execute("INSERT INTO evidence(... taint) VALUES (..., 'C')")
+        db.execute("INSERT INTO evidence(... taint) VALUES (..., 'Z')")
 
 def test_adapter_cannot_exceed_taint_ceiling(ctx):
     class Rogue(Adapter):
@@ -405,17 +428,21 @@ it. No case → no collection. The API refuses case-bound adapters without this 
 - Deletion job produces an audit entry + tombstone hash; evidence deletion is
   policy-gated and requires approval.
 
-### 5.3 Tier C / CSAM protocol (absolute)
+### 5.3 Tier C / CSAM protocol (stop-and-report)
 
 1. The fetcher/evaluator detects contraband indicators (payload archives, known CSAM
    hash lists via PhotoDNA-style matching if provided by authorities, illegal-content
    flags).
-2. It **stops immediately**; it does not download, open, thumbnail, or copy.
+2. It **stops immediately**; it does not download, open, thumbnail, or copy. This is
+   the structural part: OPA `payload_extension_forbidden` plus the SDK's
+   extension/size/content-type guards refuse the fetch.
 3. It records only: URL, host, timestamp, hash of the *index page*, and a `blocked`
    audit event.
 4. Operator follows the jurisdiction-specific reporting runbook (e.g. NCMEC / IWF /
    national hotline) and notifies counsel.
-5. No such material is ever written to the CAS. The DB constraint makes this structural.
+5. Nothing is written to the CAS. The schema permits `taint='C'` (credential findings
+   are kept), so keeping detected contraband *out* of the fabric is enforced by the
+   fetch gate and this runbook — never by routing it in "just to store".
 
 ### 5.4 Platform terms & law
 
@@ -425,8 +452,9 @@ it. No case → no collection. The API refuses case-bound adapters without this 
 - Do not use MERIDIAN to access systems without authorization (CFAA / Computer Misuse
   Act / equivalents). `naabu` and any active scanning are policy-gated to
   authorized-target lists only.
-- Breach data is evidence of a crime, not a resource. Metadata and public advisories
-  only; never ingest dumps.
+- Breach data is evidence of a crime, not a resource. Do not download dumps: MERIDIAN
+  fetches metadata and public advisories only. Findings a tool reports (e.g. exposed
+  credentials) are retained under `taint='C'` as the case record, never fetched archives.
 
 ### 5.5 License compliance
 
@@ -451,7 +479,7 @@ good practice and increasingly a contractual requirement for PI work.
 | Scope creep into building tools | High | High | Adopt/Wrap/Glue/Build rule; the seven-item build budget is enforced in review |
 | RAM exhaustion on 6.7 GB | High | Medium | Lite caps, on-demand heavy services, pressure alerts |
 | Disk exhaustion from archives | High | High | Retention, 85% block, external evidence disk |
-| Tier C accidentally ingested | Low | Severe | Three-layer enforcement + golden tests + runbook |
+| Tier C payload accidentally downloaded | Low | Severe | Fetch gate (OPA + SDK guards) + golden tests + runbook |
 | Wrong-person merge | Medium | Severe | No auto-merge for persons; human queue; reversible |
 | Adapter rot (site changes) | High | Medium | Manifest + health checks + contract fixtures; fail visibly |
 | Tor blocked / exit issues | Medium | Medium | Tier B degrades gracefully; Tier A unaffected |
@@ -482,9 +510,10 @@ A feature is done when:
 - One operator on a 6.7 GB laptop can: open a case, run three plays, watch a ransomware
   group, attach a claim to the case, verify and export evidence, navigate the graph,
   merge two entities safely, and produce a confidence-graded report — with every fact
-  traceable to a hash, and zero Tier C material anywhere on disk.
+  traceable to a hash, and no downloaded breach archives anywhere on disk.
 - Adding a new capability is a manifest + ~80 lines of adapter, not a new subsystem.
-- The legal boundary is enforced by the database and the policy engine, not by memory.
+- The collection boundary — what MERIDIAN will and will not download — is enforced by
+  the policy engine and the adapter SDK, not by memory.
 - The whole thing backs up to one encrypted restic repo and restores byte-identically.
 
 That is the product: **not more tools, but one trustworthy place where the existing

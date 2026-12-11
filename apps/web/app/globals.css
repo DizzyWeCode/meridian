@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+/*
+  MERIDIAN console theme — dark only (operator console, docs/03 §12).
+  Canvas #0b0d10, amber #f5a524 = actions, cyan #22d3ee = links, and
+  red/amber/green reserved for severity + status only. No remote fonts:
+  system stacks only, so the console renders with networking disabled.
+*/
+
+@theme {
+  --color-canvas: #0b0d10;
+  --color-surface: #111419;
+  --color-surface-2: #171b22;
+  --color-surface-3: #1e232c;
+  --color-line: #242a35;
+  --color-line-strong: #303848;
+  --color-ink: #e6e9ef;
+  --color-ink-1: #e6e9ef;
+  --color-ink-2: #cbd2de;
+  --color-ink-3: #aab2c0;
+  --color-ink-4: #7d8595;
+  --color-ink-dim: #aab2c0;
+  --color-muted: #7d8595;
+  --color-amber: #f5a524;
+  --color-amber-dim: #b87c15;
+  --color-cyan: #22d3ee;
+  --color-cyan-dim: #0e9fbb;
+  --color-green: #22c55e;
+  --color-red: #ef4444;
+
+  /* severity + status only */
+  --color-sev-critical: #ef4444;
+  --color-sev-high: #f5a524;
+  --color-sev-medium: #eab308;
+  --color-sev-low: #22c55e;
+  --color-ok: #22c55e;
+  --color-warn: #eab308;
+  --color-bad: #ef4444;
+
+  /* taint grades (docs/01) */
+  --color-taint-a: #22d3ee;
+  --color-taint-b: #f5a524;
+  --color-taint-c: #ef4444;
+
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Roboto", "Helvetica Neue",
+    sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* 13–14px base per spec */
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.5rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* identifiers, hashes, counts: monospace + tabular figures */
+.tnum,
+.font-mono,
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-cyan);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-amber) 40%, transparent);
+}
+
+/* scrollbars sized for dense tables */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+/* overlay scrim used by SideSheet / CommandPalette */
+.scrim {
+  background: rgba(4, 6, 9, 0.78);
+}
+
+/* animation disabled when the operator prefers reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

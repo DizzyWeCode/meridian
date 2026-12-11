@@ -32,7 +32,7 @@ OPA_BIN      ?= opa
 OPA_POLICY   ?= ./policy
 CAS_DIR      ?= ./data/cas
 BACKUP_DIR   ?= ./data/backups
-PYTHON       ?= python3
+PYTHON       ?= $(if $(wildcard .venv/bin/python),$(abspath .venv/bin/python),python3)
 
 COMPOSE := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE)
 PSQL    := docker compose -f $(COMPOSE_FILE) --env-file $(ENV_FILE) exec -T postgres \
@@ -385,6 +385,14 @@ incident-check: ## Fast post-incident audit: anon + backups + egress + state
 .PHONY: compose-config
 compose-config: ## Validate the compose file
 	$(COMPOSE) config >/dev/null && echo "compose file OK"
+
+.PHONY: api
+api: ## Run the FastAPI backend locally on 127.0.0.1:8080
+	$(PYTHON) -m uvicorn packages.api.app:app --host 127.0.0.1 --port 8080
+
+.PHONY: web
+web: ## Run the Next.js console locally on http://localhost:3000
+	cd apps/web && npm run dev
 
 .PHONY: clean
 clean: ## Remove Python caches and generated data (keeps backups)

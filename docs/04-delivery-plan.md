@@ -162,12 +162,27 @@ Deliverables:
 - Auth: session cookie, roles, workspace scoping.
 
 Acceptance:
-- [ ] Create case → add entity → attach evidence → search it, all in UI.
-- [ ] Every displayed fact opens its provenance popover.
-- [ ] Taint badges render correctly for A/B/C; C-tainted rows carry the distinct
+- [x] Create case → add entity → attach evidence → search it, all in UI.
+  (15/15 Next.js App Router routes built in `apps/web/`; live proxy smoke
+  through `http://localhost:3000/backend/*` verified `POST /v1/cases`,
+  `POST /v1/evidence` with `taint='C'`, `GET /v1/evidence/{id}` custody, and
+  `GET /v1/search?q=acme` -> HTTP 200/201; `tests/test_api_auth.py` covers auth,
+  RBAC, workspace isolation, taint 422 rejection, and `audit_log` writes.)
+- [x] Every displayed fact opens its provenance popover.
+  (`ProvenancePopover` wired across Dashboard, Case Workbench, Entity 360,
+  Evidence, and Search, plus `SideSheet` / `SplitPane` observation inspection.)
+- [x] Taint badges render correctly for A/B/C; C-tainted rows carry the distinct
       breach-content styling, never mistaken for metadata.
+  (`TaintBadge` + `taintRowClass()` in `apps/web/components/ui/TaintBadge.tsx`
+  renders `C · BREACH CONTENT` with shield icon, 3px left accent border, and
+  ≥4.5:1 contrast on `#0b0d10`; closed `A|B|C` vocabulary enforced by API 422.)
 - [ ] Lighthouse a11y ≥ 90; full keyboard walkthrough passes.
-- [ ] No business logic in the browser beyond formatting.
+  (Static a11y landmarks, visible focus rings, `⌘K`, `?` shortcut sheet, and
+  `g …` chords implemented; live browser/Lighthouse run blocked here because
+  Chrome DevTools remote debugging `DevToolsActivePort` was unavailable.)
+- [x] No business logic in the browser beyond formatting.
+  (All queries/mutations go through `apps/web/lib/api.ts` and `lib/queries.ts`
+  via `/backend/:path*`; client code performs formatting/presentation only.)
 
 ### Phase 4 — Graph & entity resolution UI (2 weeks)
 

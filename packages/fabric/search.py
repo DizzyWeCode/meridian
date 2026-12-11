@@ -24,7 +24,9 @@ class SearchRouter:
             "fallback": "postgres-fts",
         }
 
-    def search(self, conn, query: str, limit: int = 50) -> dict[str, Any]:
+    def search(
+        self, conn, query: str, limit: int = 50, *, workspace_id: str | None = None
+    ) -> dict[str, Any]:
         query = (query or "").strip()
         if not query:
             return {
@@ -34,7 +36,9 @@ class SearchRouter:
                 "entities": [],
             }
 
-        entities = queries.search_entities(conn, query, limit=min(limit, 20))
+        entities = queries.search_entities(
+            conn, query, limit=min(limit, 20), workspace_id=workspace_id
+        )
 
         if self.prefer_meili:
             hits = indexer.search(query, limit=limit)
@@ -46,10 +50,14 @@ class SearchRouter:
                     "entities": entities,
                 }
 
-        rows = queries.search_observations(conn, query, limit=limit)
+        rows = queries.search_observations(
+            conn, query, limit=limit, workspace_id=workspace_id
+        )
         backend = "postgres-fts"
         if not rows:
-            rows = queries.search_observations_like(conn, query, limit=limit)
+            rows = queries.search_observations_like(
+                conn, query, limit=limit, workspace_id=workspace_id
+            )
             backend = "postgres-ilike" if rows else "postgres-fts"
 
         return {
@@ -60,5 +68,14 @@ class SearchRouter:
         }
 
 
-def search_all(conn, query: str, limit: int = 50, *, prefer_meili: bool = True) -> dict[str, Any]:
-    return SearchRouter(prefer_meili=prefer_meili).search(conn, query, limit=limit)
+def search_all(
+    conn,
+    query: str,
+    limit: int = 50,
+    *,
+    prefer_meili: bool = True,
+    workspace_id: str | None = None,
+) -> dict[str, Any]:
+    return SearchRouter(prefer_meili=prefer_meili).search(
+        conn, query, limit=limit, workspace_id=workspace_id
+    )

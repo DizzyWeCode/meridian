@@ -12,6 +12,23 @@ the commit range is the authoritative record. The project intends to adopt
 
 ### Added
 
+- **Phase 3 Console Shell (`apps/web/`):** Next.js 16 App Router operator console
+  with grouped 12-item sidebar (*Investigation*, *Monitoring & Ops*, *Governance*),
+  active-case Topbar switcher, `⌘K` command palette, `?` shortcut sheet,
+  `no-slop-ui` dark instrument theme, and all Phase 3 routes (`/`, `/login`,
+  `/cases`, `/cases/[id]`, `/entities/[kind]/[...value]`, `/evidence`,
+  `/search`, `/approvals`, `/audit`, `/tools`, `/settings`, plus honest
+  `EmptyState`s on `/graph`, `/dls`, `/runs`, `/reports`).
+- **Phase 3 Auth, Evidence & Console API (`packages/api/auth.py`, `packages/api/app.py`,
+  `packages/fabric/queries.py`, `scripts/set_password.py`):** PBKDF2-SHA256
+  password hashing, HMAC-signed `meridian_session` cookies, `MERIDIAN_REQUIRE_AUTH=1`
+  gating (preserving dev-open when unset), `owner`/`analyst` write RBAC
+  (`reviewer`/`readonly` 403), workspace scoping, `/v1/auth/*`, `/v1/stats`,
+  `/v1/audit`, `/v1/evidence` (metadata + custody only, closed `A|B|C` taint
+  validation), `/v1/approvals`, and `tests/test_api_auth.py`.
+- **Makefile & Env:** `make api`, `make web`, `.venv` auto-detection in `PYTHON`,
+  and `MERIDIAN_SESSION_SECRET` / `MERIDIAN_REQUIRE_AUTH` documented in `.env.example`.
+
 - **HTTP acceptance suite** (`tests/test_api.py`, 6 tests): health, double-ingest
   idempotence, full provenance on `GET /v1/entities/{kind}/{value}/observations`,
   Postgres-only search fallback, the `/v1/tools` registry, and route-order
